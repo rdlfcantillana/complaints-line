@@ -7,6 +7,8 @@ export function classifyRealtimeEvent(event) {
       return 'responses';
     case 'complaint-type.changed':
       return 'types';
+    case 'notification.created':
+      return 'notifications';
     default:
       return 'none';
   }

@@ -2,7 +2,11 @@ import React, { createContext, useCallback, useContext, useEffect, useRef, useSt
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { login as apiLogin, logout as apiLogout, refresh as apiRefresh } from '../api/auth';
 import { configureAuth } from '../api/client';
-import { connectRealtime, disconnectRealtime } from '../api/realtime';
+import {
+  connectRealtime,
+  disconnectRealtime,
+  setRealtimeAuthErrorHandler,
+} from '../api/realtime';
 import { ApiError } from '../lib/apiError';
 
 const QL_REFRESH_KEY = 'ql_refresh_token';
@@ -35,6 +39,7 @@ export const AuthProvider = ({ children }) => {
   const refreshTokenRef = useRef(null);
   const userRef = useRef(null);
   const mountedRef = useRef(true);
+  const authRefreshInFlightRef = useRef(false);
 
   const setUserSafe = useCallback((nextUser) => {
     userRef.current = nextUser;
@@ -150,6 +155,16 @@ export const AuthProvider = ({ children }) => {
     }
   }, [applySession, clearSession]);
 
+  const handleRealtimeAuthError = useCallback(async () => {
+    if (authRefreshInFlightRef.current) return false;
+    authRefreshInFlightRef.current = true;
+    try {
+      return await refresh();
+    } finally {
+      authRefreshInFlightRef.current = false;
+    }
+  }, [refresh]);
+
   const restore = useCallback(async () => {
     let storedRefreshToken = null;
     try {
@@ -256,12 +271,14 @@ export const AuthProvider = ({ children }) => {
       },
     });
 
+    setRealtimeAuthErrorHandler(handleRealtimeAuthError);
     restore();
 
     return () => {
       mountedRef.current = false;
+      setRealtimeAuthErrorHandler(null);
     };
-  }, [applySession, clearSession, restore]);
+  }, [applySession, clearSession, handleRealtimeAuthError, restore]);
 
   return (
     <AuthContext.Provider

@@ -1,5 +1,6 @@
 import { io } from 'socket.io-client';
 import { API_BASE_URL } from './client';
+import { isAuthSocketError, shouldRefreshSocket } from '../lib/realtimeAuth';
 
 export function deriveRealtimeUrl(baseUrl) {
   const raw = typeof baseUrl === 'string' ? baseUrl : '';
@@ -10,8 +11,19 @@ export function deriveRealtimeUrl(baseUrl) {
 
 let socket = null;
 let currentToken = null;
+let authErrorHandler = null;
+let lastAuthRefreshAttempt = 0;
+let lastAuthError = null;
 const handlersByEvent = new Map();
 const listenerByEvent = new Map();
+
+export function setRealtimeAuthErrorHandler(handler) {
+  authErrorHandler = typeof handler === 'function' ? handler : null;
+}
+
+export function getRealtimeAuthError() {
+  return lastAuthError;
+}
 
 function ensureListener(event) {
   if (listenerByEvent.has(event)) return;
@@ -56,6 +68,32 @@ export function connectRealtime(token) {
     socket.on(event, listener);
   });
 
+  socket.on('connect', () => {
+    lastAuthError = null;
+  });
+
+  socket.on('connect_error', (error) => {
+    const message =
+      error && typeof error.message === 'string' ? error.message : '';
+    if (!isAuthSocketError(message)) return;
+
+    lastAuthError = message;
+    const now = Date.now();
+    const handler = authErrorHandler;
+    if (!handler) return;
+    if (!shouldRefreshSocket(message, lastAuthRefreshAttempt, now)) return;
+
+    lastAuthRefreshAttempt = now;
+    try {
+      const result = handler(message);
+      if (result && typeof result.catch === 'function') {
+        result.catch(() => {});
+      }
+    } catch (handlerError) {
+      // Un error del handler no debe romper el socket.
+    }
+  });
+
   return socket;
 }
 
@@ -66,6 +104,8 @@ export function disconnectRealtime() {
   }
   socket = null;
   currentToken = null;
+  lastAuthError = null;
+  lastAuthRefreshAttempt = 0;
 }
 
 export function subscribeRealtime(event, handler) {

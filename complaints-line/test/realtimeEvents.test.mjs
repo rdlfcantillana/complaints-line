@@ -18,8 +18,8 @@ test('complaint-type.changed clasifica como types', () => {
   assert.equal(classifyRealtimeEvent('complaint-type.changed'), 'types');
 });
 
-test('notification.created clasifica como none', () => {
-  assert.equal(classifyRealtimeEvent('notification.created'), 'none');
+test('notification.created clasifica como notifications', () => {
+  assert.equal(classifyRealtimeEvent('notification.created'), 'notifications');
 });
 
 test('evento desconocido o vacío clasifica como none', () => {
