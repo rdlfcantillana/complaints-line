@@ -19,6 +19,7 @@ import Input from './Input';
 import LocationMap from './LocationMap';
 import {
   colors,
+  controlHeight,
   fontSize,
   fontWeight,
   radius,
@@ -329,9 +330,12 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
     marginBottom: spacing.sm,
     backgroundColor: colors.surface,
+    minHeight: controlHeight,
+    justifyContent: 'center',
   },
   picker: {
     color: colors.textPrimary,
+    minHeight: controlHeight,
   },
   fieldError: {
     marginBottom: spacing.md,
