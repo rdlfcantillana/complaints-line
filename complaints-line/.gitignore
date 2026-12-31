@@ -25,7 +25,12 @@ yarn-error.*
 *.pem
 
 # local env files
+.env
 .env*.local
+
+# keystores
+*.keystore
+android/app/debug.keystore
 
 # typescript
 *.tsbuildinfo
