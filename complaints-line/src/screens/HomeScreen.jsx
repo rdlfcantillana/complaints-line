@@ -83,7 +83,7 @@ const HomeScreen = () => {
     if (error) {
       return (
         <ErrorState
-          message="No pudimos cargar tus quejas."
+          message={error || 'No pudimos cargar tus quejas.'}
           onRetry={() => loadComplaints()}
         />
       );

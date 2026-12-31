@@ -115,7 +115,7 @@ test('validateForgotPasswordForm valida correo', () => {
   assert.deepEqual(validateForgotPasswordForm({ email: 'ana@example.com' }), {});
 });
 
-test('validateComplaintForm valida descripción, tipo y ubicación', () => {
+test('validateComplaintForm valida descripción y tipo; la ubicación es opcional', () => {
   const nine = validateComplaintForm({
     description: '123456789',
     typeId: 't1',
@@ -159,10 +159,21 @@ test('validateComplaintForm valida descripción, tipo y ubicación', () => {
   });
   assert.equal(spaces.description, 'La descripción es obligatoria.');
   assert.equal(spaces.typeId, 'Selecciona un tipo de queja.');
-  assert.equal(
-    spaces.location,
-    'Marca la ubicación en el mapa o usa "Usar mi ubicación".'
-  );
+  assert.equal(spaces.location, undefined);
+
+  const noLocation = validateComplaintForm({
+    description: '1234567890',
+    typeId: 't1',
+  });
+  assert.deepEqual(noLocation, {});
+
+  const nullCoords = validateComplaintForm({
+    description: '1234567890',
+    typeId: 't1',
+    locationLat: null,
+    locationLon: undefined,
+  });
+  assert.deepEqual(nullCoords, {});
 });
 
 test('validateProfileForm reutiliza mensajes de nombre, apellido y correo', () => {

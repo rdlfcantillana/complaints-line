@@ -160,7 +160,7 @@ const ProfileScreen = () => {
     setIsChangingPassword(true);
     try {
       const session = await changePassword({ currentPassword, newPassword });
-      await applySession(session);
+      await applySession(session || {});
       setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');

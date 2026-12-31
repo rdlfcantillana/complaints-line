@@ -81,7 +81,7 @@ const ResponsesScreen = () => {
     if (error) {
       return (
         <ErrorState
-          message="No pudimos cargar las respuestas."
+          message={error || 'No pudimos cargar las respuestas.'}
           onRetry={() => loadResponses()}
         />
       );

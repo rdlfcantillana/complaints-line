@@ -67,7 +67,11 @@ export const AuthProvider = ({ children }) => {
   );
 
   const applySession = useCallback(
-    async ({ accessToken: nextAccessToken, refreshToken: nextRefreshToken, user: nextUser }) => {
+    async ({
+      accessToken: nextAccessToken,
+      refreshToken: nextRefreshToken,
+      user: nextUser,
+    } = {}) => {
       if (nextAccessToken) setAccessTokenSafe(nextAccessToken);
       if (nextRefreshToken) refreshTokenRef.current = nextRefreshToken;
 
@@ -116,6 +120,19 @@ export const AuthProvider = ({ children }) => {
           code: 'INVALID_SESSION',
         });
       }
+
+      if (!data.user || data.user.role !== 'CIUDADANO') {
+        if (data.refreshToken || refreshToken) {
+          try {
+            await apiLogout(data.refreshToken || refreshToken);
+          } catch (error) {
+            // La sesión del backend puede quedar vigente hasta expirar.
+          }
+        }
+        await clearSession({ clearLegacy: true });
+        return false;
+      }
+
       await applySession({
         accessToken: data.accessToken,
         refreshToken: data.refreshToken ?? refreshToken,

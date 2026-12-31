@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { StyleSheet, View } from 'react-native';
 import MapView, { Marker } from 'react-native-maps';
 import { radius, spacing } from '../theme';
@@ -8,11 +8,41 @@ const DEFAULT_LONGITUDE = -63.1821;
 const DEFAULT_DELTA = 0.02;
 
 const LocationMap = ({ latitude, longitude, onPick }) => {
+  const mapRef = useRef(null);
+  const initialRegionRef = useRef(null);
+
   const hasLocation =
     typeof latitude === 'number' &&
     typeof longitude === 'number' &&
     Number.isFinite(latitude) &&
     Number.isFinite(longitude);
+
+  if (!initialRegionRef.current) {
+    initialRegionRef.current = {
+      latitude: hasLocation ? latitude : DEFAULT_LATITUDE,
+      longitude: hasLocation ? longitude : DEFAULT_LONGITUDE,
+      latitudeDelta: DEFAULT_DELTA,
+      longitudeDelta: DEFAULT_DELTA,
+    };
+  }
+
+  // Solo movemos la cámara cuando cambian las coordenadas, para no
+  // devolver el mapa a su centro en cada render.
+  useEffect(() => {
+    if (!hasLocation) return;
+    if (!mapRef.current || typeof mapRef.current.animateToRegion !== 'function') {
+      return;
+    }
+    mapRef.current.animateToRegion(
+      {
+        latitude,
+        longitude,
+        latitudeDelta: DEFAULT_DELTA,
+        longitudeDelta: DEFAULT_DELTA,
+      },
+      250,
+    );
+  }, [hasLocation, latitude, longitude]);
 
   const handlePress = (event) => {
     const coordinate = event && event.nativeEvent
@@ -28,14 +58,10 @@ const LocationMap = ({ latitude, longitude, onPick }) => {
   return (
     <View style={styles.container}>
       <MapView
+        ref={mapRef}
         style={styles.map}
         accessibilityLabel="Mapa para marcar la ubicación"
-        region={{
-          latitude: hasLocation ? latitude : DEFAULT_LATITUDE,
-          longitude: hasLocation ? longitude : DEFAULT_LONGITUDE,
-          latitudeDelta: DEFAULT_DELTA,
-          longitudeDelta: DEFAULT_DELTA,
-        }}
+        initialRegion={initialRegionRef.current}
         onPress={handlePress}
       >
         {hasLocation ? (

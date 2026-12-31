@@ -99,12 +99,7 @@ export function validateForgotPasswordForm({ email } = {}) {
   return errors;
 }
 
-export function validateComplaintForm({
-  description,
-  typeId,
-  locationLat,
-  locationLon,
-} = {}) {
+export function validateComplaintForm({ description, typeId } = {}) {
   const errors = {};
   const trimmedDescription = asTrimmedString(description);
 
@@ -118,16 +113,6 @@ export function validateComplaintForm({
 
   if (isBlank(typeId)) {
     errors.typeId = 'Selecciona un tipo de queja.';
-  }
-
-  const hasLocation =
-    typeof locationLat === 'number' &&
-    typeof locationLon === 'number' &&
-    Number.isFinite(locationLat) &&
-    Number.isFinite(locationLon);
-
-  if (!hasLocation) {
-    errors.location = 'Marca la ubicación en el mapa o usa "Usar mi ubicación".';
   }
 
   return errors;

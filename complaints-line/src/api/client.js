@@ -1,9 +1,16 @@
 import axios from 'axios';
 import { ApiError, normalizeApiError, unwrapEnvelope } from '../lib/apiError.js';
 
-export const API_BASE_URL =
-  process.env.EXPO_PUBLIC_API_URL ||
+const FALLBACK_API_BASE_URL =
   'https://backend-quejas-production.up.railway.app/api/v1';
+
+if (!process.env.EXPO_PUBLIC_API_URL && typeof __DEV__ !== 'undefined' && __DEV__) {
+  console.warn(
+    'EXPO_PUBLIC_API_URL no está definida; se usa la URL de producción.',
+  );
+}
+
+export const API_BASE_URL = process.env.EXPO_PUBLIC_API_URL || FALLBACK_API_BASE_URL;
 
 export const api = axios.create({
   baseURL: API_BASE_URL,
@@ -76,11 +83,20 @@ async function performRefresh(refreshToken) {
 
     return data.accessToken;
   } catch (refreshError) {
-    onSessionExpired();
-    throw new ApiError('Tu sesión expiró. Inicia sesión nuevamente.', {
-      status: 401,
-      code: 'SESSION_EXPIRED',
-    });
+    const refreshStatus =
+      refreshError && refreshError.response
+        ? refreshError.response.status
+        : 0;
+
+    if (refreshStatus === 401 || refreshStatus === 403) {
+      onSessionExpired();
+      throw new ApiError('Tu sesión expiró. Inicia sesión nuevamente.', {
+        status: 401,
+        code: 'SESSION_EXPIRED',
+      });
+    }
+
+    throw normalizeApiError(refreshError);
   }
 }
 
