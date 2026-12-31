@@ -5,7 +5,10 @@ import {
   notifyNotificationsChanged,
   subscribeNotificationsChanged,
 } from '../src/lib/notifications.js';
-import { unwrapNotificationResponse } from '../src/api/notifications.js';
+import {
+  extractUnreadCount,
+  unwrapNotificationResponse,
+} from '../src/api/notifications.js';
 
 test('countUnreadNotifications cuenta solo los elementos con read === false', () => {
   assert.equal(
@@ -45,6 +48,22 @@ test('unwrapNotificationResponse desarrolla el sobre actual y el doble sobre', (
   );
   assert.equal(unwrapNotificationResponse(null), null);
   assert.equal(unwrapNotificationResponse({ data: null }), null);
+});
+
+test('extractUnreadCount desarrolla data.count de forma defensiva', () => {
+  assert.equal(
+    extractUnreadCount({ success: true, message: 'ok', data: { count: 4 } }),
+    4
+  );
+  assert.equal(
+    extractUnreadCount({ success: true, message: 'ok', data: { count: '2' } }),
+    2
+  );
+  assert.equal(extractUnreadCount({ data: { count: 0 } }), 0);
+  assert.equal(extractUnreadCount({ data: { count: -3 } }), 0);
+  assert.equal(extractUnreadCount({ data: {} }), 0);
+  assert.equal(extractUnreadCount(null), 0);
+  assert.equal(extractUnreadCount({ data: null }), 0);
 });
 
 test('subscribeNotificationsChanged notifica y permite desuscribirse', () => {

@@ -37,3 +37,40 @@ export async function getComplaintTypes() {
   const { data } = unwrapEnvelope(response.data);
   return Array.isArray(data) ? data : [];
 }
+
+function complaintPath(id, suffix = '') {
+  return `/complaints/${encodeURIComponent(id)}${suffix}`;
+}
+
+export async function reopenComplaint(id) {
+  const response = await api.post(complaintPath(id, '/reopen'));
+  return unwrapEnvelope(response.data).data;
+}
+
+export function buildRatingPayload({ rating, comment } = {}) {
+  const payload = { rating };
+  const trimmedComment = typeof comment === 'string' ? comment.trim() : '';
+  if (trimmedComment) {
+    payload.comment = trimmedComment;
+  }
+  return payload;
+}
+
+export async function rateComplaint(id, { rating, comment } = {}) {
+  const response = await api.post(
+    complaintPath(id, '/rating'),
+    buildRatingPayload({ rating, comment }),
+  );
+  return unwrapEnvelope(response.data).data;
+}
+
+export async function getComplaintMessages(id) {
+  const response = await api.get(complaintPath(id, '/messages'));
+  const { data } = unwrapEnvelope(response.data);
+  return Array.isArray(data) ? data : [];
+}
+
+export async function createComplaintMessage(id, { body } = {}) {
+  const response = await api.post(complaintPath(id, '/messages'), { body });
+  return unwrapEnvelope(response.data).data;
+}

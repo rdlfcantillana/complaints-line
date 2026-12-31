@@ -161,6 +161,41 @@ export function validateChangePasswordForm({
   return errors;
 }
 
+export function validateRatingForm({ rating, comment } = {}) {
+  const errors = {};
+  const numericRating = Number(rating);
+  const hasRating =
+    rating !== null &&
+    rating !== undefined &&
+    rating !== '' &&
+    Number.isInteger(numericRating) &&
+    numericRating >= 1 &&
+    numericRating <= 5;
+
+  if (!hasRating) {
+    errors.rating = 'Selecciona una calificación de 1 a 5 estrellas.';
+  }
+
+  if (asTrimmedString(comment).length > 500) {
+    errors.comment = 'El comentario no puede superar los 500 caracteres.';
+  }
+
+  return errors;
+}
+
+export function validateMessageForm({ body } = {}) {
+  const errors = {};
+  const trimmedBody = asTrimmedString(body);
+
+  if (trimmedBody === '') {
+    errors.body = 'Escribe tu comentario.';
+  } else if (trimmedBody.length > 2000) {
+    errors.body = 'El comentario no puede superar los 2000 caracteres.';
+  }
+
+  return errors;
+}
+
 export function hasErrors(errorsObject) {
   if (!errorsObject || typeof errorsObject !== 'object') return false;
   return Object.keys(errorsObject).length > 0;

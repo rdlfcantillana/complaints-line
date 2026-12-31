@@ -10,6 +10,8 @@ import {
   validateComplaintForm,
   validateProfileForm,
   validateChangePasswordForm,
+  validateRatingForm,
+  validateMessageForm,
   hasErrors,
 } from '../src/lib/validation.js';
 
@@ -212,6 +214,61 @@ test('validateChangePasswordForm valida actual, política y confirmación', () =
       confirmPassword: 'Abc12345!',
     }),
     {}
+  );
+});
+
+test('validateRatingForm exige calificación entera de 1 a 5 y comentario máximo 500', () => {
+  const missing = validateRatingForm({ rating: null, comment: '' });
+  assert.equal(
+    missing.rating,
+    'Selecciona una calificación de 1 a 5 estrellas.'
+  );
+  assert.equal(missing.comment, undefined);
+
+  assert.equal(
+    validateRatingForm({ rating: 0 }).rating,
+    'Selecciona una calificación de 1 a 5 estrellas.'
+  );
+  assert.equal(
+    validateRatingForm({ rating: 6 }).rating,
+    'Selecciona una calificación de 1 a 5 estrellas.'
+  );
+  assert.equal(
+    validateRatingForm({ rating: 2.5 }).rating,
+    'Selecciona una calificación de 1 a 5 estrellas.'
+  );
+
+  assert.deepEqual(validateRatingForm({ rating: 1 }), {});
+  assert.deepEqual(validateRatingForm({ rating: 5, comment: 'Excelente' }), {});
+  assert.deepEqual(
+    validateRatingForm({ rating: 4, comment: 'a'.repeat(500) }),
+    {}
+  );
+
+  const tooLong = validateRatingForm({
+    rating: 4,
+    comment: 'a'.repeat(501),
+  });
+  assert.equal(
+    tooLong.comment,
+    'El comentario no puede superar los 500 caracteres.'
+  );
+});
+
+test('validateMessageForm exige cuerpo de 1 a 2000 caracteres', () => {
+  assert.equal(validateMessageForm({ body: '' }).body, 'Escribe tu comentario.');
+  assert.equal(
+    validateMessageForm({ body: '   ' }).body,
+    'Escribe tu comentario.'
+  );
+  assert.equal(validateMessageForm({}).body, 'Escribe tu comentario.');
+
+  assert.deepEqual(validateMessageForm({ body: 'Hola' }), {});
+  assert.deepEqual(validateMessageForm({ body: 'a'.repeat(2000) }), {});
+
+  assert.equal(
+    validateMessageForm({ body: 'a'.repeat(2001) }).body,
+    'El comentario no puede superar los 2000 caracteres.'
   );
 });
 

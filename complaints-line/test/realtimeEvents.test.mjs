@@ -22,6 +22,10 @@ test('notification.created clasifica como notifications', () => {
   assert.equal(classifyRealtimeEvent('notification.created'), 'notifications');
 });
 
+test('complaint.message.created clasifica como none en la app', () => {
+  assert.equal(classifyRealtimeEvent('complaint.message.created'), 'none');
+});
+
 test('evento desconocido o vacío clasifica como none', () => {
   assert.equal(classifyRealtimeEvent('evento.desconocido'), 'none');
   assert.equal(classifyRealtimeEvent(''), 'none');

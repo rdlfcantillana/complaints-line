@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import {
+  Alert,
   FlatList,
+  Platform,
   RefreshControl,
   StyleSheet,
   Text,
@@ -8,9 +10,17 @@ import {
   View,
 } from 'react-native';
 import { useIsFocused } from '@react-navigation/native';
-import { getMyComplaints } from '../api/complaints';
+import {
+  getComplaintMessages,
+  getMyComplaints,
+  reopenComplaint,
+} from '../api/complaints';
 import { subscribeRealtime } from '../api/realtime';
+import Button from '../components/Button';
+import CommentModal from '../components/CommentModal';
 import ComplaintFormModal from '../components/ComplaintFormModal';
+import ErrorText from '../components/ErrorText';
+import RatingModal from '../components/RatingModal';
 import Screen from '../components/Screen';
 import StatusBadge from '../components/StatusBadge';
 import {
@@ -29,6 +39,34 @@ import theme, {
 } from '../theme';
 
 const MAX_DESCRIPTION_LENGTH = 120;
+
+function confirmReopen() {
+  const message =
+    '¿Seguro que quieres reabrir esta queja? Volverá a estado en proceso.';
+  if (Platform.OS === 'web') {
+    if (typeof window !== 'undefined' && typeof window.confirm === 'function') {
+      return Promise.resolve(window.confirm(message));
+    }
+    return Promise.resolve(true);
+  }
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (value) => {
+      if (settled) return;
+      settled = true;
+      resolve(value);
+    };
+    Alert.alert(
+      'Reabrir queja',
+      message,
+      [
+        { text: 'Cancelar', style: 'cancel', onPress: () => finish(false) },
+        { text: 'Reabrir', style: 'destructive', onPress: () => finish(true) },
+      ],
+      { cancelable: true, onDismiss: () => finish(false) },
+    );
+  });
+}
 
 const HomeScreen = () => {
   const isFocused = useIsFocused();
@@ -88,7 +126,9 @@ const HomeScreen = () => {
     loadComplaints({ refresh: true });
   };
 
-  const renderComplaint = ({ item }) => <ComplaintCard complaint={item} />;
+  const renderComplaint = ({ item }) => (
+    <ComplaintCard complaint={item} onChanged={() => loadComplaints({ silent: true })} />
+  );
 
   const renderContent = () => {
     if (isLoading && items.length === 0) {
@@ -153,8 +193,19 @@ const HomeScreen = () => {
   );
 };
 
-const ComplaintCard = ({ complaint }) => {
+const ComplaintCard = ({ complaint, onChanged }) => {
   const [showFullDescription, setShowFullDescription] = useState(false);
+  const [isExpanded, setIsExpanded] = useState(false);
+  const [isReopening, setIsReopening] = useState(false);
+  const [actionMessage, setActionMessage] = useState('');
+  const [actionError, setActionError] = useState('');
+  const [messages, setMessages] = useState([]);
+  const [messagesStatus, setMessagesStatus] = useState('idle');
+  const [messagesError, setMessagesError] = useState('');
+  const [isRatingModalVisible, setIsRatingModalVisible] = useState(false);
+  const [isCommentModalVisible, setIsCommentModalVisible] = useState(false);
+  const complaintId = complaint && complaint.id ? complaint.id : null;
+  const status = complaint ? complaint.status : null;
   const description =
     complaint && typeof complaint.description === 'string'
       ? complaint.description
@@ -173,12 +224,81 @@ const ComplaintCard = ({ complaint }) => {
     complaint ? complaint.locationLon : null,
   );
   const createdAt = formatDate(complaint ? complaint.createdAt : null);
+  const rating = complaint ? complaint.rating : null;
+  const ratingComment =
+    complaint && typeof complaint.ratingComment === 'string'
+      ? complaint.ratingComment.trim()
+      : '';
+  const isResolved = status === 'REALIZADO';
+
+  const loadMessages = async ({ silent = false } = {}) => {
+    if (!complaintId) return;
+    if (!silent) {
+      setMessagesStatus('loading');
+      setMessagesError('');
+    }
+    try {
+      const list = await getComplaintMessages(complaintId);
+      setMessages(Array.isArray(list) ? list : []);
+      setMessagesStatus('loaded');
+      setMessagesError('');
+    } catch (loadError) {
+      if (!silent) {
+        setMessagesStatus('error');
+        setMessagesError(
+          loadError && loadError.message
+            ? loadError.message
+            : 'No pudimos cargar tus comentarios.',
+        );
+      }
+    }
+  };
+
+  useEffect(() => {
+    if (isExpanded && complaintId) {
+      loadMessages();
+    }
+  }, [isExpanded, complaintId]);
+
+  const handleReopen = async () => {
+    if (!complaintId || isReopening) return;
+    setActionMessage('');
+    setActionError('');
+    const confirmed = await confirmReopen();
+    if (!confirmed) return;
+    setIsReopening(true);
+    try {
+      await reopenComplaint(complaintId);
+      setActionMessage('Queja reabierta');
+      if (onChanged) await onChanged();
+    } catch (reopenError) {
+      setActionError(
+        reopenError && reopenError.message
+          ? reopenError.message
+          : 'No pudimos reabrir la queja. Intenta de nuevo.',
+      );
+    } finally {
+      setIsReopening(false);
+    }
+  };
+
+  const handleRatingSuccess = () => {
+    setActionMessage('Gracias por tu calificación');
+    setActionError('');
+    if (onChanged) onChanged();
+  };
+
+  const handleCommentSuccess = () => {
+    setActionMessage('Comentario enviado');
+    setActionError('');
+    loadMessages({ silent: true });
+  };
 
   return (
     <View style={styles.card}>
       <View style={styles.cardHeader}>
         <Text style={styles.cardType}>{typeName}</Text>
-        <StatusBadge status={complaint ? complaint.status : null} />
+        <StatusBadge status={status} />
       </View>
       <Text style={styles.cardDescription}>{visibleDescription}</Text>
       {isLongDescription ? (
@@ -197,6 +317,122 @@ const ComplaintCard = ({ complaint }) => {
       {coordinates ? (
         <Text style={styles.cardMeta}>{coordinates}</Text>
       ) : null}
+
+      <TouchableOpacity
+        style={styles.toggleButton}
+        onPress={() => setIsExpanded((value) => !value)}
+        accessibilityRole="button"
+        accessibilityLabel={isExpanded ? 'Ocultar detalle' : 'Ver detalle'}
+      >
+        <Text style={styles.toggleText}>
+          {isExpanded ? 'Ocultar detalle' : 'Ver detalle'}
+        </Text>
+      </TouchableOpacity>
+
+      {isExpanded ? (
+        <View style={styles.detailArea}>
+          {isResolved ? (
+            <View style={styles.resolvedBlock}>
+              {rating == null ? (
+                <Button
+                  title="Calificar servicio"
+                  variant="secondary"
+                  onPress={() => setIsRatingModalVisible(true)}
+                  accessibilityLabel="Calificar servicio"
+                  style={styles.actionButton}
+                />
+              ) : (
+                <View style={styles.ratingBlock}>
+                  <Text style={styles.ratingText}>{`Tu calificación: ${rating}/5`}</Text>
+                  {ratingComment ? (
+                    <Text style={styles.ratingComment}>{ratingComment}</Text>
+                  ) : null}
+                </View>
+              )}
+              <Button
+                title="Reabrir queja"
+                variant="secondary"
+                onPress={handleReopen}
+                loading={isReopening}
+                disabled={isReopening}
+                accessibilityLabel="Reabrir queja"
+                style={styles.actionButton}
+              />
+            </View>
+          ) : null}
+
+          <Button
+            title="Comentar"
+            variant="secondary"
+            onPress={() => setIsCommentModalVisible(true)}
+            accessibilityLabel="Comentar"
+            style={styles.actionButton}
+          />
+
+          {actionError ? (
+            <ErrorText message={actionError} style={styles.actionFeedback} />
+          ) : null}
+          {actionMessage ? (
+            <Text
+              style={styles.successText}
+              accessibilityLiveRegion="polite"
+            >
+              {actionMessage}
+            </Text>
+          ) : null}
+
+          <Text style={styles.sectionTitle}>Tus comentarios</Text>
+          {messagesStatus === 'loading' ? (
+            <Text style={styles.commentsInfo}>Cargando comentarios…</Text>
+          ) : null}
+          {messagesStatus === 'error' ? (
+            <View>
+              <ErrorText message={messagesError} />
+              <TouchableOpacity
+                style={styles.toggleButton}
+                onPress={() => loadMessages()}
+                accessibilityRole="button"
+                accessibilityLabel="Reintentar cargar comentarios"
+              >
+                <Text style={styles.toggleText}>Reintentar</Text>
+              </TouchableOpacity>
+            </View>
+          ) : null}
+          {messagesStatus === 'loaded' && messages.length === 0 ? (
+            <Text style={styles.commentsInfo}>Aún no has escrito comentarios.</Text>
+          ) : null}
+          {messagesStatus === 'loaded'
+            ? messages.map((message) => {
+                const messageDate = formatDate(message ? message.createdAt : null);
+                return (
+                  <View key={message.id} style={styles.messageItem}>
+                    <Text style={styles.messageBody}>
+                      {message && typeof message.body === 'string'
+                        ? message.body
+                        : ''}
+                    </Text>
+                    {messageDate ? (
+                      <Text style={styles.messageDate}>{messageDate}</Text>
+                    ) : null}
+                  </View>
+                );
+              })
+            : null}
+        </View>
+      ) : null}
+
+      <RatingModal
+        visible={isRatingModalVisible}
+        complaintId={complaintId}
+        onClose={() => setIsRatingModalVisible(false)}
+        onSuccess={handleRatingSuccess}
+      />
+      <CommentModal
+        visible={isCommentModalVisible}
+        complaintId={complaintId}
+        onClose={() => setIsCommentModalVisible(false)}
+        onSuccess={handleCommentSuccess}
+      />
     </View>
   );
 };
@@ -262,6 +498,68 @@ const styles = StyleSheet.create({
   cardMeta: {
     color: colors.textSecondary,
     fontSize: fontSize.sm,
+    marginTop: spacing.xs,
+  },
+  detailArea: {
+    marginTop: spacing.sm,
+    paddingTop: spacing.sm,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+  },
+  resolvedBlock: {
+    gap: spacing.sm,
+    marginBottom: spacing.sm,
+  },
+  actionButton: {
+    marginBottom: spacing.sm,
+  },
+  ratingBlock: {
+    marginBottom: spacing.xs,
+  },
+  ratingText: {
+    color: colors.textPrimary,
+    fontSize: fontSize.md,
+    fontWeight: fontWeight.medium,
+  },
+  ratingComment: {
+    color: colors.textSecondary,
+    fontSize: fontSize.sm,
+    marginTop: spacing.xs,
+  },
+  actionFeedback: {
+    marginBottom: spacing.sm,
+  },
+  successText: {
+    color: colors.success,
+    fontSize: fontSize.sm,
+    fontWeight: fontWeight.medium,
+    marginBottom: spacing.sm,
+  },
+  sectionTitle: {
+    color: colors.textPrimary,
+    fontSize: fontSize.md,
+    fontWeight: fontWeight.bold,
+    marginTop: spacing.sm,
+    marginBottom: spacing.xs,
+  },
+  commentsInfo: {
+    color: colors.textSecondary,
+    fontSize: fontSize.sm,
+    marginBottom: spacing.xs,
+  },
+  messageItem: {
+    backgroundColor: colors.background,
+    borderRadius: radius.sm,
+    padding: spacing.sm,
+    marginTop: spacing.xs,
+  },
+  messageBody: {
+    color: colors.textPrimary,
+    fontSize: fontSize.sm,
+  },
+  messageDate: {
+    color: colors.textSecondary,
+    fontSize: fontSize.xs,
     marginTop: spacing.xs,
   },
   fab: {

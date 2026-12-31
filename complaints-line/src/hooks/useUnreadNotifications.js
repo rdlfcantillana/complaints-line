@@ -1,13 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
-import { getNotifications } from '../api/notifications';
+import { getUnreadCount } from '../api/notifications';
 import { subscribeRealtime } from '../api/realtime';
-import {
-  countUnreadNotifications,
-  subscribeNotificationsChanged,
-} from '../lib/notifications';
-
-const UNREAD_PAGE_LIMIT = 50;
+import { subscribeNotificationsChanged } from '../lib/notifications';
 
 export function useUnreadNotifications() {
   const [unreadCount, setUnreadCount] = useState(0);
@@ -17,14 +12,11 @@ export function useUnreadNotifications() {
   const refreshUnread = useCallback(async () => {
     const requestId = ++requestIdRef.current;
     try {
-      const result = await getNotifications({
-        page: 1,
-        limit: UNREAD_PAGE_LIMIT,
-      });
+      const count = await getUnreadCount();
       if (!isMountedRef.current || requestId !== requestIdRef.current) {
         return;
       }
-      setUnreadCount(countUnreadNotifications(result && result.items));
+      setUnreadCount(typeof count === 'number' && count > 0 ? count : 0);
     } catch (error) {
       // El contador es informativo: si falla, se conserva el último valor.
     }
