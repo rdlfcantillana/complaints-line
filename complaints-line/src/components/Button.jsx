@@ -1,18 +1,23 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import {
-  TouchableOpacity,
-  Text,
-  StyleSheet,
   ActivityIndicator,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
 } from 'react-native';
+import Icon from 'react-native-vector-icons/Ionicons';
+import { useTheme } from '../context/ThemeContext';
 import {
-  colors,
   controlHeight,
   fontSize,
   fontWeight,
+  letterSpacing,
   radius,
   spacing,
 } from '../theme';
+
+const VARIANTS = ['primary', 'secondary', 'danger', 'link'];
 
 const Button = ({
   title,
@@ -24,39 +29,60 @@ const Button = ({
   style,
   textStyle,
   testID,
+  icon,
+  iconPosition = 'left',
 }) => {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const blocked = disabled || loading;
+  const tone = VARIANTS.includes(variant) ? variant : 'primary';
 
-  const containerVariant = {
-    primary: styles.primary,
-    secondary: styles.secondary,
-    danger: styles.danger,
-    link: styles.link,
-  }[variant] || styles.primary;
+  const textColor = blocked
+    ? colors.textSecondary
+    : tone === 'primary'
+      ? colors.onPrimary
+      : tone === 'danger'
+        ? colors.onDanger
+        : colors.primary;
 
-  const textVariant = {
-    primary: styles.textOnPrimary,
-    secondary: styles.textSecondary,
-    danger: styles.textOnPrimary,
-    link: styles.textLink,
-  }[variant] || styles.textOnPrimary;
+  const indicatorColor = textColor;
 
-  const indicatorColor =
-    variant === 'secondary' || variant === 'link'
-      ? colors.primary
-      : colors.onPrimary;
+  const label = (
+    <>
+      {icon && iconPosition === 'left' ? (
+        <Icon
+          name={icon}
+          size={20}
+          color={textColor}
+          style={styles.iconLeft}
+        />
+      ) : null}
+      <Text style={[styles.text, { color: textColor }, textStyle]} numberOfLines={1}>
+        {title}
+      </Text>
+      {icon && iconPosition === 'right' ? (
+        <Icon
+          name={icon}
+          size={20}
+          color={textColor}
+          style={styles.iconRight}
+        />
+      ) : null}
+    </>
+  );
 
   return (
-    <TouchableOpacity
-      style={[
+    <Pressable
+      style={({ pressed }) => [
         styles.base,
-        containerVariant,
-        blocked && styles.disabled,
+        styles[tone],
+        blocked && styles.disabledBase,
+        blocked && tone === 'secondary' && styles.disabledSecondary,
+        pressed && !blocked && styles[`${tone}Pressed`],
         style,
       ]}
       onPress={blocked ? undefined : onPress}
       disabled={blocked}
-      activeOpacity={0.8}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel || title}
       accessibilityState={{ disabled: blocked, busy: loading }}
@@ -65,54 +91,79 @@ const Button = ({
       {loading ? (
         <ActivityIndicator color={indicatorColor} />
       ) : (
-        <Text style={[styles.text, textVariant, textStyle]}>{title}</Text>
+        <View style={styles.content}>{label}</View>
       )}
-    </TouchableOpacity>
+    </Pressable>
   );
 };
 
-const styles = StyleSheet.create({
-  base: {
-    minHeight: controlHeight,
-    borderRadius: radius.md,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
-  },
-  primary: {
-    backgroundColor: colors.primary,
-  },
-  secondary: {
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.primary,
-  },
-  danger: {
-    backgroundColor: colors.danger,
-  },
-  link: {
-    backgroundColor: 'transparent',
-    paddingHorizontal: spacing.sm,
-  },
-  disabled: {
-    opacity: 0.5,
-  },
-  text: {
-    fontSize: fontSize.md,
-    fontWeight: fontWeight.medium,
-    textAlign: 'center',
-  },
-  textOnPrimary: {
-    color: colors.onPrimary,
-  },
-  textSecondary: {
-    color: colors.primary,
-  },
-  textLink: {
-    color: colors.primary,
-    textDecorationLine: 'underline',
-  },
-});
+const createStyles = (colors) =>
+  StyleSheet.create({
+    base: {
+      minHeight: controlHeight,
+      borderRadius: radius.md,
+      alignItems: 'center',
+      justifyContent: 'center',
+      paddingHorizontal: spacing.lg,
+      paddingVertical: spacing.md,
+    },
+    content: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    primary: {
+      backgroundColor: colors.primary,
+    },
+    primaryPressed: {
+      backgroundColor: colors.primaryPressed,
+      transform: [{ scale: 0.985 }],
+    },
+    secondary: {
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.primary,
+    },
+    secondaryPressed: {
+      backgroundColor: colors.primarySoft,
+      transform: [{ scale: 0.985 }],
+    },
+    danger: {
+      backgroundColor: colors.danger,
+    },
+    dangerPressed: {
+      backgroundColor: colors.dangerPressed,
+      transform: [{ scale: 0.985 }],
+    },
+    link: {
+      backgroundColor: 'transparent',
+      minHeight: 44,
+      paddingHorizontal: spacing.sm,
+      paddingVertical: spacing.sm,
+    },
+    linkPressed: {
+      opacity: 0.6,
+    },
+    disabledBase: {
+      backgroundColor: colors.disabled,
+    },
+    disabledSecondary: {
+      backgroundColor: colors.surfaceMuted,
+      borderColor: colors.border,
+    },
+    text: {
+      fontSize: fontSize.md,
+      lineHeight: fontSize.md,
+      fontWeight: fontWeight.medium,
+      letterSpacing: letterSpacing.label,
+      textAlign: 'center',
+    },
+    iconLeft: {
+      marginRight: spacing.sm,
+    },
+    iconRight: {
+      marginLeft: spacing.sm,
+    },
+  });
 
 export default Button;

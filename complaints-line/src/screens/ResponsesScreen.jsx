@@ -1,13 +1,14 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   FlatList,
+  Pressable,
   RefreshControl,
   StyleSheet,
   Text,
-  TouchableOpacity,
   View,
 } from 'react-native';
 import { useIsFocused } from '@react-navigation/native';
+import Icon from 'react-native-vector-icons/Ionicons';
 import { getMyResponses } from '../api/complaints';
 import { subscribeRealtime } from '../api/realtime';
 import Screen from '../components/Screen';
@@ -18,25 +19,30 @@ import {
   LoadingState,
 } from '../components/ScreenState';
 import { formatDate, fullName } from '../lib/format';
-import theme, {
-  colors,
+import { useTheme } from '../context/ThemeContext';
+import {
   fontSize,
   fontWeight,
+  letterSpacing,
+  lineHeight,
   radius,
   spacing,
   touchTarget,
 } from '../theme';
 
 const MAX_RESPONSE_LENGTH = 120;
+const keyExtractor = (item) => item.id;
 
 const ResponsesScreen = () => {
   const isFocused = useIsFocused();
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const [items, setItems] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [error, setError] = useState('');
 
-  const loadResponses = async ({ refresh = false, silent = false } = {}) => {
+  const loadResponses = useCallback(async ({ refresh = false, silent = false } = {}) => {
     if (refresh) {
       setIsRefreshing(true);
     } else if (!silent) {
@@ -63,13 +69,13 @@ const ResponsesScreen = () => {
         setIsLoading(false);
       }
     }
-  };
+  }, []);
 
   useEffect(() => {
     if (isFocused) {
       loadResponses();
     }
-  }, [isFocused]);
+  }, [isFocused, loadResponses]);
 
   useEffect(() => {
     if (!isFocused) return undefined;
@@ -83,17 +89,20 @@ const ResponsesScreen = () => {
       unsubscribeResponse();
       unsubscribeUpdated();
     };
-  }, [isFocused]);
+  }, [isFocused, loadResponses]);
 
-  const handleRefresh = () => {
+  const handleRefresh = useCallback(() => {
     loadResponses({ refresh: true });
-  };
+  }, [loadResponses]);
 
-  const renderResponse = ({ item }) => <ResponseCard item={item} />;
+  const renderResponse = useCallback(({ item }) => <ResponseCard item={item} />, []);
+
+  const countLabel =
+    items.length === 1 ? '1 respuesta recibida' : `${items.length} respuestas recibidas`;
 
   const renderContent = () => {
     if (isLoading && items.length === 0) {
-      return <LoadingState />;
+      return <LoadingState message="Cargando respuestas…" />;
     }
 
     if (error) {
@@ -108,19 +117,23 @@ const ResponsesScreen = () => {
     return (
       <FlatList
         data={items}
-        keyExtractor={(item) => item.id}
+        keyExtractor={keyExtractor}
         renderItem={renderResponse}
         contentContainerStyle={styles.listContent}
+        showsVerticalScrollIndicator={false}
+        initialNumToRender={6}
+        windowSize={7}
         refreshControl={
           <RefreshControl
             refreshing={isRefreshing}
             onRefresh={handleRefresh}
-            colors={[theme.colors.primary]}
+            colors={[colors.primary]}
             tintColor={colors.primary}
           />
         }
         ListEmptyComponent={
           <EmptyState
+            icon="chatbubble-ellipses-outline"
             title="Aún no hay respuestas a tus quejas"
             message="Cuando un agente responda, la verás aquí."
           />
@@ -132,14 +145,23 @@ const ResponsesScreen = () => {
   return (
     <Screen>
       <View style={styles.container}>
-        <Text style={styles.title}>Respuestas</Text>
+        <View style={styles.header}>
+          <Text style={styles.title} accessibilityRole="header">
+            Respuestas
+          </Text>
+          {!isLoading && !error && items.length > 0 ? (
+            <Text style={styles.subtitle}>{countLabel}</Text>
+          ) : null}
+        </View>
         <View style={styles.content}>{renderContent()}</View>
       </View>
     </Screen>
   );
 };
 
-const ResponseCard = ({ item }) => {
+const ResponseCard = React.memo(function ResponseCard({ item }) {
+  const { colors, elevations } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const [showFullResponse, setShowFullResponse] = useState(false);
   const responseText = typeof item?.response === 'string' ? item.response : '';
   const isLongResponse = responseText.length > MAX_RESPONSE_LENGTH;
@@ -153,16 +175,19 @@ const ResponseCard = ({ item }) => {
   const createdAt = formatDate(item.createdAt);
 
   return (
-    <View style={styles.card}>
+    <View style={[styles.card, elevations.card]}>
       <View style={styles.cardHeader}>
         <Text style={styles.cardType}>{typeName}</Text>
         <StatusBadge status={item.complaint?.status} />
       </View>
-      <Text style={styles.cardResponse}>
-        {visibleResponse || 'Sin respuesta'}
-      </Text>
+
+      <View style={styles.responseBlock}>
+        <Text style={styles.cardResponse}>
+          {visibleResponse || 'Sin respuesta'}
+        </Text>
+      </View>
       {isLongResponse ? (
-        <TouchableOpacity
+        <Pressable
           style={styles.toggleButton}
           onPress={() => setShowFullResponse((value) => !value)}
           accessibilityRole="button"
@@ -171,78 +196,142 @@ const ResponseCard = ({ item }) => {
           <Text style={styles.toggleText}>
             {showFullResponse ? 'Ver menos' : 'Ver más'}
           </Text>
-        </TouchableOpacity>
+          <Icon
+            name={showFullResponse ? 'chevron-up' : 'chevron-down'}
+            size={15}
+            color={colors.primary}
+            style={styles.toggleIcon}
+          />
+        </Pressable>
       ) : null}
-      <Text style={styles.cardMeta}>{description}</Text>
-      <Text style={styles.cardMeta}>Agente: {agentName}</Text>
-      {createdAt ? <Text style={styles.cardMeta}>{createdAt}</Text> : null}
+
+      <Text style={styles.cardDescription}>{description}</Text>
+
+      <View style={styles.metaGroup}>
+        <View style={styles.metaRow}>
+          <Icon name="person-circle-outline" size={16} color={colors.textSecondary} />
+          <Text style={styles.cardMeta}>{`Agente: ${agentName}`}</Text>
+        </View>
+        {createdAt ? (
+          <View style={styles.metaRow}>
+            <Icon name="calendar-outline" size={15} color={colors.textSecondary} />
+            <Text style={styles.cardMeta}>{createdAt}</Text>
+          </View>
+        ) : null}
+      </View>
     </View>
   );
-};
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-  title: {
-    color: colors.textPrimary,
-    fontSize: fontSize.xl,
-    fontWeight: fontWeight.bold,
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.lg,
-    paddingBottom: spacing.md,
-  },
-  content: {
-    flex: 1,
-  },
-  listContent: {
-    flexGrow: 1,
-    paddingHorizontal: spacing.lg,
-    paddingBottom: spacing.xxl,
-  },
-  card: {
-    backgroundColor: colors.surface,
-    borderRadius: radius.md,
-    padding: spacing.lg,
-    marginBottom: spacing.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  cardHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: spacing.sm,
-  },
-  cardType: {
-    color: colors.textPrimary,
-    fontSize: fontSize.md,
-    fontWeight: fontWeight.bold,
-    flex: 1,
-    marginRight: spacing.sm,
-  },
-  cardResponse: {
-    color: colors.textPrimary,
-    fontSize: fontSize.md,
-    marginBottom: spacing.xs,
-  },
-  toggleButton: {
-    minHeight: touchTarget,
-    justifyContent: 'center',
-    alignSelf: 'flex-start',
-    paddingHorizontal: spacing.xs,
-  },
-  toggleText: {
-    color: colors.primary,
-    fontSize: fontSize.sm,
-    fontWeight: fontWeight.medium,
-    textDecorationLine: 'underline',
-  },
-  cardMeta: {
-    color: colors.textSecondary,
-    fontSize: fontSize.sm,
-    marginTop: spacing.xs,
-  },
 });
+
+const createStyles = (colors) =>
+  StyleSheet.create({
+    container: {
+      flex: 1,
+    },
+    header: {
+      paddingHorizontal: spacing.xl,
+      paddingTop: spacing.lg,
+      paddingBottom: spacing.md,
+    },
+    title: {
+      color: colors.textPrimary,
+      fontSize: fontSize.xxl,
+      lineHeight: lineHeight.xxl,
+      fontWeight: fontWeight.heavy,
+      letterSpacing: letterSpacing.title,
+    },
+    subtitle: {
+      color: colors.textSecondary,
+      fontSize: fontSize.sm,
+      lineHeight: lineHeight.sm,
+      marginTop: spacing.xs - 2,
+    },
+    content: {
+      flex: 1,
+    },
+    listContent: {
+      flexGrow: 1,
+      paddingHorizontal: spacing.xl,
+      paddingTop: spacing.xs,
+      paddingBottom: spacing.huge,
+    },
+    card: {
+      backgroundColor: colors.surface,
+      borderRadius: radius.lg,
+      padding: spacing.lg,
+      marginBottom: spacing.md,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    cardHeader: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      marginBottom: spacing.md,
+    },
+    cardType: {
+      flex: 1,
+      color: colors.textPrimary,
+      fontSize: fontSize.lg,
+      lineHeight: lineHeight.lg,
+      fontWeight: fontWeight.bold,
+      letterSpacing: letterSpacing.title,
+      marginRight: spacing.sm,
+    },
+    responseBlock: {
+      backgroundColor: colors.primarySoft,
+      borderRadius: radius.md,
+      paddingHorizontal: spacing.md,
+      paddingVertical: spacing.md,
+      marginBottom: spacing.xs,
+    },
+    cardResponse: {
+      color: colors.textPrimary,
+      fontSize: fontSize.md,
+      lineHeight: lineHeight.md,
+      fontWeight: fontWeight.medium,
+    },
+    toggleButton: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      alignSelf: 'flex-start',
+      minHeight: 44,
+    },
+    toggleText: {
+      color: colors.primary,
+      fontSize: fontSize.sm,
+      lineHeight: lineHeight.sm,
+      fontWeight: fontWeight.medium,
+      textDecorationLine: 'underline',
+    },
+    toggleIcon: {
+      marginLeft: spacing.xs,
+    },
+    cardDescription: {
+      color: colors.textSecondary,
+      fontSize: fontSize.sm,
+      lineHeight: lineHeight.sm,
+      marginTop: spacing.xs,
+    },
+    metaGroup: {
+      marginTop: spacing.md,
+      paddingTop: spacing.md,
+      borderTopWidth: 1,
+      borderTopColor: colors.border,
+      gap: spacing.xs,
+    },
+    metaRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+    },
+    cardMeta: {
+      color: colors.textSecondary,
+      fontSize: fontSize.sm,
+      lineHeight: lineHeight.sm,
+      marginLeft: spacing.xs + 2,
+      flexShrink: 1,
+      fontVariant: ['tabular-nums'],
+    },
+  });
 
 export default ResponsesScreen;

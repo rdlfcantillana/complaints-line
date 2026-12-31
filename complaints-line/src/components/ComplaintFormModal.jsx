@@ -1,24 +1,19 @@
-import React, { useEffect, useState } from 'react';
-import {
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import React, { useEffect, useMemo, useState } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
 import * as Location from 'expo-location';
 import { Picker } from '@react-native-picker/picker';
+import Icon from 'react-native-vector-icons/Ionicons';
 import { createComplaint, getComplaintTypes } from '../api/complaints';
 import { formatCoordinates } from '../lib/format';
 import { hasErrors, validateComplaintForm } from '../lib/validation';
+import { useTheme } from '../context/ThemeContext';
+import BottomSheet from './BottomSheet';
 import Button from './Button';
 import ErrorText from './ErrorText';
+import InlineMessage from './InlineMessage';
 import Input from './Input';
 import LocationMap from './LocationMap';
 import {
-  colors,
   controlHeight,
   fontSize,
   fontWeight,
@@ -27,6 +22,8 @@ import {
 } from '../theme';
 
 const ComplaintFormModal = ({ visible, onClose, onCreated }) => {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const [description, setDescription] = useState('');
   const [typeId, setTypeId] = useState('');
   const [latitude, setLatitude] = useState(null);
@@ -153,222 +150,204 @@ const ComplaintFormModal = ({ visible, onClose, onCreated }) => {
   const coordinatesLabel = formatCoordinates(latitude, longitude);
 
   return (
-    <Modal
+    <BottomSheet
       visible={visible}
-      transparent
-      animationType="slide"
-      onRequestClose={onClose}
+      onClose={onClose}
+      title="Nueva queja"
+      subtitle="Cuéntanos qué pasa y dónde. Revisaremos tu reporte."
+      footer={
+        <>
+          <Button
+            title="Cancelar"
+            variant="secondary"
+            onPress={onClose}
+            disabled={isSubmitting}
+            accessibilityLabel="Cancelar"
+            style={styles.actionButton}
+          />
+          <Button
+            title="Enviar queja"
+            onPress={handleSubmit}
+            loading={isSubmitting}
+            disabled={isSubmitting}
+            accessibilityLabel="Enviar queja"
+            style={styles.actionButton}
+          />
+        </>
+      }
     >
-      <View style={styles.overlay}>
-        <KeyboardAvoidingView
-          style={styles.keyboardContainer}
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      <Input
+        label="Descripción"
+        value={description}
+        onChangeText={(value) => {
+          setDescription(value);
+          if (formErrors.description) {
+            setFormErrors((current) => {
+              const next = { ...current };
+              delete next.description;
+              return next;
+            });
+          }
+        }}
+        placeholder="Describe tu queja"
+        multiline
+        maxLength={2000}
+        accessibilityLabel="Descripción"
+        error={formErrors.description}
+      />
+
+      <Text style={styles.label}>Tipo de queja</Text>
+      <View
+        style={[
+          styles.pickerContainer,
+          formErrors.typeId && styles.pickerContainerError,
+        ]}
+      >
+        <Picker
+          selectedValue={typeId}
+          onValueChange={(value) => {
+            setTypeId(value);
+            if (formErrors.typeId) {
+              setFormErrors((current) => {
+                const next = { ...current };
+                delete next.typeId;
+                return next;
+              });
+            }
+          }}
+          style={styles.picker}
+          accessibilityLabel="Tipo de queja"
         >
-          <ScrollView
-            contentContainerStyle={styles.scrollContent}
-            keyboardShouldPersistTaps="handled"
-          >
-            <View style={styles.modalContent}>
-              <Text style={styles.title}>Nueva queja</Text>
-
-              <Input
-                label="Descripción"
-                value={description}
-                onChangeText={(value) => {
-                  setDescription(value);
-                  if (formErrors.description) {
-                    setFormErrors((current) => {
-                      const next = { ...current };
-                      delete next.description;
-                      return next;
-                    });
-                  }
-                }}
-                placeholder="Describe tu queja"
-                multiline
-                maxLength={2000}
-                accessibilityLabel="Descripción"
-                error={formErrors.description}
-              />
-
-              <Text style={styles.label}>Tipo de queja</Text>
-              <View style={styles.pickerContainer}>
-                <Picker
-                  selectedValue={typeId}
-                  onValueChange={(value) => {
-                    setTypeId(value);
-                    if (formErrors.typeId) {
-                      setFormErrors((current) => {
-                        const next = { ...current };
-                        delete next.typeId;
-                        return next;
-                      });
-                    }
-                  }}
-                  style={styles.picker}
-                  accessibilityLabel="Tipo de queja"
-                >
-                  <Picker.Item label="Selecciona un tipo" value="" />
-                  {types.map((type) => (
-                    <Picker.Item
-                      key={type.id}
-                      label={type.name}
-                      value={type.id}
-                    />
-                  ))}
-                </Picker>
-              </View>
-              {formErrors.typeId ? (
-                <ErrorText message={formErrors.typeId} style={styles.fieldError} />
-              ) : null}
-              {typesError ? (
-                <View style={styles.typesErrorBox}>
-                  <ErrorText message={typesError} />
-                  <Button
-                    title="Reintentar"
-                    variant="secondary"
-                    onPress={loadTypes}
-                    accessibilityLabel="Reintentar cargar tipos de queja"
-                    style={styles.retryButton}
-                  />
-                </View>
-              ) : null}
-
-              <Text style={styles.label}>Ubicación</Text>
-              <Button
-                title="Usar mi ubicación"
-                variant="secondary"
-                onPress={handleUseMyLocation}
-                loading={isLocating}
-                disabled={isLocating}
-                accessibilityLabel="Usar mi ubicación"
-                style={styles.locationButton}
-              />
-              {coordinatesLabel ? (
-                <Text style={styles.coordinates}>{coordinatesLabel}</Text>
-              ) : null}
-              {locationMessage ? (
-                <Text
-                  style={styles.locationMessage}
-                  accessibilityLiveRegion="polite"
-                >
-                  {locationMessage}
-                </Text>
-              ) : null}
-              {formErrors.location ? (
-                <ErrorText message={formErrors.location} style={styles.fieldError} />
-              ) : null}
-
-              <LocationMap
-                latitude={latitude}
-                longitude={longitude}
-                onPick={handlePickLocation}
-              />
-
-              {submitError ? (
-                <ErrorText message={submitError} style={styles.submitError} />
-              ) : null}
-
-              <View style={styles.actions}>
-                <Button
-                  title="Cancelar"
-                  variant="secondary"
-                  onPress={onClose}
-                  disabled={isSubmitting}
-                  accessibilityLabel="Cancelar"
-                  style={styles.actionButton}
-                />
-                <Button
-                  title="Enviar queja"
-                  onPress={handleSubmit}
-                  loading={isSubmitting}
-                  disabled={isSubmitting}
-                  accessibilityLabel="Enviar queja"
-                  style={styles.actionButton}
-                />
-              </View>
-            </View>
-          </ScrollView>
-        </KeyboardAvoidingView>
+          <Picker.Item label="Selecciona un tipo" value="" color={colors.textMuted} />
+          {types.map((type) => (
+            <Picker.Item
+              key={type.id}
+              label={type.name}
+              value={type.id}
+              color={colors.textPrimary}
+            />
+          ))}
+        </Picker>
       </View>
-    </Modal>
+      {formErrors.typeId ? (
+        <ErrorText message={formErrors.typeId} style={styles.fieldError} />
+      ) : null}
+      {typesError ? (
+        <View style={styles.typesErrorBox}>
+          <InlineMessage tone="error" message={typesError} />
+          <Button
+            title="Reintentar"
+            variant="secondary"
+            icon="refresh-outline"
+            onPress={loadTypes}
+            accessibilityLabel="Reintentar cargar tipos de queja"
+            style={styles.retryButton}
+          />
+        </View>
+      ) : null}
+
+      <Text style={styles.label}>Ubicación</Text>
+      <Button
+        title="Usar mi ubicación"
+        variant="secondary"
+        icon="location-outline"
+        onPress={handleUseMyLocation}
+        loading={isLocating}
+        disabled={isLocating}
+        accessibilityLabel="Usar mi ubicación"
+        style={styles.locationButton}
+      />
+      {coordinatesLabel ? (
+        <View style={styles.coordinatesRow}>
+          <Icon name="pin-outline" size={16} color={colors.textSecondary} />
+          <Text style={styles.coordinates}>{coordinatesLabel}</Text>
+        </View>
+      ) : null}
+      {locationMessage ? (
+        <InlineMessage
+          tone="warning"
+          message={locationMessage}
+          style={styles.locationMessage}
+        />
+      ) : null}
+      {formErrors.location ? (
+        <ErrorText message={formErrors.location} style={styles.fieldError} />
+      ) : null}
+
+      <LocationMap
+        latitude={latitude}
+        longitude={longitude}
+        onPick={handlePickLocation}
+      />
+
+      {submitError ? (
+        <InlineMessage tone="error" message={submitError} style={styles.submitError} />
+      ) : null}
+    </BottomSheet>
   );
 };
 
-const styles = StyleSheet.create({
-  overlay: {
-    flex: 1,
-    backgroundColor: colors.overlay,
-    justifyContent: 'flex-end',
-  },
-  keyboardContainer: {
-    maxHeight: '92%',
-  },
-  scrollContent: {
-    padding: spacing.lg,
-  },
-  modalContent: {
-    backgroundColor: colors.surface,
-    borderRadius: radius.lg,
-    padding: spacing.lg,
-  },
-  title: {
-    color: colors.textPrimary,
-    fontSize: fontSize.xl,
-    fontWeight: fontWeight.bold,
-    marginBottom: spacing.lg,
-  },
-  label: {
-    color: colors.textPrimary,
-    fontSize: fontSize.sm,
-    fontWeight: fontWeight.medium,
-    marginBottom: spacing.xs,
-  },
-  pickerContainer: {
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radius.md,
-    marginBottom: spacing.sm,
-    backgroundColor: colors.surface,
-    minHeight: controlHeight,
-    justifyContent: 'center',
-  },
-  picker: {
-    color: colors.textPrimary,
-    minHeight: controlHeight,
-  },
-  fieldError: {
-    marginBottom: spacing.md,
-  },
-  typesErrorBox: {
-    marginBottom: spacing.md,
-  },
-  retryButton: {
-    marginTop: spacing.sm,
-  },
-  locationButton: {
-    marginBottom: spacing.sm,
-  },
-  coordinates: {
-    color: colors.textPrimary,
-    fontSize: fontSize.sm,
-    marginBottom: spacing.sm,
-  },
-  locationMessage: {
-    color: colors.warning,
-    fontSize: fontSize.sm,
-    marginBottom: spacing.sm,
-  },
-  submitError: {
-    marginBottom: spacing.md,
-  },
-  actions: {
-    flexDirection: 'row',
-    gap: spacing.sm,
-  },
-  actionButton: {
-    flex: 1,
-  },
-});
+const createStyles = (colors) =>
+  StyleSheet.create({
+    label: {
+      color: colors.textPrimary,
+      fontSize: fontSize.sm,
+      fontWeight: fontWeight.medium,
+      marginBottom: spacing.sm,
+    },
+    pickerContainer: {
+      borderWidth: 1,
+      borderColor: colors.borderStrong,
+      borderRadius: radius.md,
+      marginBottom: spacing.lg,
+      backgroundColor: colors.surface,
+      minHeight: controlHeight,
+      justifyContent: 'center',
+      overflow: 'hidden',
+    },
+    pickerContainerError: {
+      borderWidth: 2,
+      borderColor: colors.danger,
+    },
+    picker: {
+      color: colors.textPrimary,
+      minHeight: controlHeight,
+      backgroundColor: 'transparent',
+    },
+    fieldError: {
+      marginBottom: spacing.lg,
+      marginTop: -spacing.sm,
+    },
+    typesErrorBox: {
+      marginBottom: spacing.lg,
+    },
+    retryButton: {
+      marginTop: spacing.sm,
+    },
+    locationButton: {
+      marginBottom: spacing.md,
+    },
+    coordinatesRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      marginBottom: spacing.md,
+    },
+    coordinates: {
+      color: colors.textSecondary,
+      fontSize: fontSize.sm,
+      marginLeft: spacing.xs + 2,
+      fontVariant: ['tabular-nums'],
+    },
+    locationMessage: {
+      marginBottom: spacing.md,
+    },
+    submitError: {
+      marginTop: spacing.sm,
+      marginBottom: spacing.md,
+    },
+    actionButton: {
+      flex: 1,
+    },
+  });
 
 export default ComplaintFormModal;

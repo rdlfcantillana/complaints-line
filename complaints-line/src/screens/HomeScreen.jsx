@@ -1,15 +1,17 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Alert,
   FlatList,
+  LayoutAnimation,
   Platform,
+  Pressable,
   RefreshControl,
   StyleSheet,
   Text,
-  TouchableOpacity,
   View,
 } from 'react-native';
 import { useIsFocused } from '@react-navigation/native';
+import Icon from 'react-native-vector-icons/Ionicons';
 import {
   getComplaintMessages,
   getMyComplaints,
@@ -20,6 +22,7 @@ import Button from '../components/Button';
 import CommentModal from '../components/CommentModal';
 import ComplaintFormModal from '../components/ComplaintFormModal';
 import ErrorText from '../components/ErrorText';
+import InlineMessage from '../components/InlineMessage';
 import RatingModal from '../components/RatingModal';
 import Screen from '../components/Screen';
 import StatusBadge from '../components/StatusBadge';
@@ -30,16 +33,21 @@ import {
 } from '../components/ScreenState';
 import { formatCoordinates, formatDate } from '../lib/format';
 import { cancelReasonLabel } from '../lib/status';
-import theme, {
-  colors,
+import { useTheme } from '../context/ThemeContext';
+import useReducedMotion from '../hooks/useReducedMotion';
+import {
   fontSize,
   fontWeight,
+  letterSpacing,
+  lineHeight,
   radius,
   spacing,
   touchTarget,
 } from '../theme';
 
 const MAX_DESCRIPTION_LENGTH = 120;
+const STARS = [1, 2, 3, 4, 5];
+const keyExtractor = (item) => item.id;
 
 function confirmReopen() {
   const message =
@@ -71,13 +79,15 @@ function confirmReopen() {
 
 const HomeScreen = () => {
   const isFocused = useIsFocused();
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const [items, setItems] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [error, setError] = useState('');
   const [isModalVisible, setIsModalVisible] = useState(false);
 
-  const loadComplaints = async ({ refresh = false, silent = false } = {}) => {
+  const loadComplaints = useCallback(async ({ refresh = false, silent = false } = {}) => {
     if (refresh) {
       setIsRefreshing(true);
     } else if (!silent) {
@@ -104,13 +114,13 @@ const HomeScreen = () => {
         setIsLoading(false);
       }
     }
-  };
+  }, []);
 
   useEffect(() => {
     if (isFocused) {
       loadComplaints();
     }
-  }, [isFocused]);
+  }, [isFocused, loadComplaints]);
 
   useEffect(() => {
     if (!isFocused) return undefined;
@@ -121,19 +131,27 @@ const HomeScreen = () => {
       unsubscribeCreated();
       unsubscribeUpdated();
     };
-  }, [isFocused]);
+  }, [isFocused, loadComplaints]);
 
-  const handleRefresh = () => {
+  const handleRefresh = useCallback(() => {
     loadComplaints({ refresh: true });
-  };
+  }, [loadComplaints]);
 
-  const renderComplaint = ({ item }) => (
-    <ComplaintCard complaint={item} onChanged={() => loadComplaints({ silent: true })} />
+  const handleChanged = useCallback(() => {
+    loadComplaints({ silent: true });
+  }, [loadComplaints]);
+
+  const renderComplaint = useCallback(
+    ({ item }) => <ComplaintCard complaint={item} onChanged={handleChanged} />,
+    [handleChanged],
   );
+
+  const countLabel =
+    items.length === 1 ? '1 queja registrada' : `${items.length} quejas registradas`;
 
   const renderContent = () => {
     if (isLoading && items.length === 0) {
-      return <LoadingState />;
+      return <LoadingState message="Cargando tus quejas…" />;
     }
 
     if (error) {
@@ -148,19 +166,23 @@ const HomeScreen = () => {
     return (
       <FlatList
         data={items}
-        keyExtractor={(item) => item.id}
+        keyExtractor={keyExtractor}
         renderItem={renderComplaint}
         contentContainerStyle={styles.listContent}
+        showsVerticalScrollIndicator={false}
+        initialNumToRender={6}
+        windowSize={7}
         refreshControl={
           <RefreshControl
             refreshing={isRefreshing}
             onRefresh={handleRefresh}
-            colors={[theme.colors.primary]}
+            colors={[colors.primary]}
             tintColor={colors.primary}
           />
         }
         ListEmptyComponent={
           <EmptyState
+            icon="document-text-outline"
             title="Aún no has creado quejas"
             message="Pulsa el botón + para registrar tu primera queja."
           />
@@ -172,17 +194,25 @@ const HomeScreen = () => {
   return (
     <Screen>
       <View style={styles.container}>
-        <Text style={styles.title}>Mis quejas</Text>
+        <View style={styles.header}>
+          <Text style={styles.title} accessibilityRole="header">
+            Mis quejas
+          </Text>
+          {!isLoading && !error && items.length > 0 ? (
+            <Text style={styles.subtitle}>{countLabel}</Text>
+          ) : null}
+        </View>
         <View style={styles.content}>{renderContent()}</View>
 
-        <TouchableOpacity
-          style={styles.fab}
+        <Pressable
+          style={({ pressed }) => [styles.fab, pressed && styles.fabPressed]}
           onPress={() => setIsModalVisible(true)}
           accessibilityRole="button"
           accessibilityLabel="Crear queja"
+          accessibilityHint="Abre el formulario para registrar una queja nueva"
         >
-          <Text style={styles.fabText}>+</Text>
-        </TouchableOpacity>
+          <Icon name="add" size={30} color={colors.onAccent} />
+        </Pressable>
 
         <ComplaintFormModal
           visible={isModalVisible}
@@ -194,7 +224,10 @@ const HomeScreen = () => {
   );
 };
 
-const ComplaintCard = ({ complaint, onChanged }) => {
+const ComplaintCard = React.memo(function ComplaintCard({ complaint, onChanged }) {
+  const { colors, elevations } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  const reducedMotion = useReducedMotion();
   const [showFullDescription, setShowFullDescription] = useState(false);
   const [isExpanded, setIsExpanded] = useState(false);
   const [isReopening, setIsReopening] = useState(false);
@@ -266,6 +299,17 @@ const ComplaintCard = ({ complaint, onChanged }) => {
     }
   }, [isExpanded, complaintId]);
 
+  const handleToggleExpanded = () => {
+    if (!reducedMotion) {
+      try {
+        LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+      } catch (error) {
+        // Si la animación de layout no está disponible, el cambio se aplica igual.
+      }
+    }
+    setIsExpanded((value) => !value);
+  };
+
   const handleReopen = async () => {
     if (!complaintId || isReopening) return;
     setActionMessage('');
@@ -301,15 +345,15 @@ const ComplaintCard = ({ complaint, onChanged }) => {
   };
 
   return (
-    <View style={styles.card}>
+    <View style={[styles.card, elevations.card]}>
       <View style={styles.cardHeader}>
         <Text style={styles.cardType}>{typeName}</Text>
         <StatusBadge status={status} />
       </View>
       <Text style={styles.cardDescription}>{visibleDescription}</Text>
       {isLongDescription ? (
-        <TouchableOpacity
-          style={styles.toggleButton}
+        <Pressable
+          style={styles.inlineToggle}
           onPress={() => setShowFullDescription((value) => !value)}
           accessibilityRole="button"
           accessibilityLabel={showFullDescription ? 'Ver menos' : 'Ver más'}
@@ -317,53 +361,105 @@ const ComplaintCard = ({ complaint, onChanged }) => {
           <Text style={styles.toggleText}>
             {showFullDescription ? 'Ver menos' : 'Ver más'}
           </Text>
-        </TouchableOpacity>
-      ) : null}
-      {createdAt ? <Text style={styles.cardMeta}>{createdAt}</Text> : null}
-      {coordinates ? (
-        <Text style={styles.cardMeta}>{coordinates}</Text>
+          <Icon
+            name={showFullDescription ? 'chevron-up' : 'chevron-down'}
+            size={15}
+            color={colors.primary}
+            style={styles.toggleIcon}
+          />
+        </Pressable>
       ) : null}
 
-      <TouchableOpacity
-        style={styles.toggleButton}
-        onPress={() => setIsExpanded((value) => !value)}
+      {createdAt || coordinates ? (
+        <View style={styles.metaGroup}>
+          {createdAt ? (
+            <View style={styles.metaRow}>
+              <Icon name="calendar-outline" size={15} color={colors.textSecondary} />
+              <Text style={styles.cardMeta}>{createdAt}</Text>
+            </View>
+          ) : null}
+          {coordinates ? (
+            <View style={styles.metaRow}>
+              <Icon name="location-outline" size={15} color={colors.textSecondary} />
+              <Text style={styles.cardMeta}>{coordinates}</Text>
+            </View>
+          ) : null}
+        </View>
+      ) : null}
+
+      <Pressable
+        style={styles.detailToggle}
+        onPress={handleToggleExpanded}
         accessibilityRole="button"
         accessibilityLabel={isExpanded ? 'Ocultar detalle' : 'Ver detalle'}
+        accessibilityState={{ expanded: isExpanded }}
       >
-        <Text style={styles.toggleText}>
+        <Text style={styles.detailToggleText}>
           {isExpanded ? 'Ocultar detalle' : 'Ver detalle'}
         </Text>
-      </TouchableOpacity>
+        <Icon
+          name={isExpanded ? 'chevron-up' : 'chevron-down'}
+          size={18}
+          color={colors.primary}
+        />
+      </Pressable>
 
       {isExpanded ? (
         <View style={styles.detailArea}>
           {isCancelled ? (
             <View style={styles.cancelledBlock}>
-              <StatusBadge status={status} />
-              <Text style={styles.cancelledReason}>
-                {`Motivo: ${cancelReasonLabel(
-                  complaint ? complaint.cancelReason : null,
-                )}`}
-              </Text>
-              {cancelNote ? (
-                <Text style={styles.cancelledNote}>{cancelNote}</Text>
-              ) : null}
+              <Icon
+                name="ban-outline"
+                size={18}
+                color={colors.textSecondary}
+                style={styles.cancelledIcon}
+              />
+              <View style={styles.cancelledText}>
+                <Text style={styles.cancelledReason}>
+                  {`Motivo: ${cancelReasonLabel(
+                    complaint ? complaint.cancelReason : null,
+                  )}`}
+                </Text>
+                {cancelNote ? (
+                  <Text style={styles.cancelledNote}>{cancelNote}</Text>
+                ) : null}
+              </View>
             </View>
           ) : null}
 
           {isResolved ? (
-            <View style={styles.resolvedBlock}>
+            <View style={styles.detailActions}>
               {rating == null ? (
                 <Button
                   title="Calificar servicio"
                   variant="secondary"
+                  icon="star-outline"
                   onPress={() => setIsRatingModalVisible(true)}
                   accessibilityLabel="Calificar servicio"
-                  style={styles.actionButton}
                 />
               ) : (
                 <View style={styles.ratingBlock}>
-                  <Text style={styles.ratingText}>{`Tu calificación: ${rating}/5`}</Text>
+                  <View style={styles.ratingRow}>
+                    <View
+                      style={styles.ratingStars}
+                      accessibilityElementsHidden
+                      importantForAccessibility="no"
+                    >
+                      {STARS.map((value) => (
+                        <Icon
+                          key={value}
+                          name={value <= rating ? 'star' : 'star-outline'}
+                          size={16}
+                          color={
+                            value <= rating ? colors.accentInk : colors.borderStrong
+                          }
+                        />
+                      ))}
+                    </View>
+                    <Text style={styles.ratingText}>
+                      {`Tu calificación: ${rating}/5`}
+                    </Text>
+                  </View>
                   {ratingComment ? (
                     <Text style={styles.ratingComment}>{ratingComment}</Text>
                   ) : null}
@@ -372,11 +468,11 @@ const ComplaintCard = ({ complaint, onChanged }) => {
               <Button
                 title="Reabrir queja"
                 variant="secondary"
+                icon="refresh-outline"
                 onPress={handleReopen}
                 loading={isReopening}
                 disabled={isReopening}
                 accessibilityLabel="Reabrir queja"
-                style={styles.actionButton}
               />
             </View>
           ) : null}
@@ -385,22 +481,22 @@ const ComplaintCard = ({ complaint, onChanged }) => {
             <Button
               title="Comentar"
               variant="secondary"
+              icon="chatbubble-ellipses-outline"
               onPress={() => setIsCommentModalVisible(true)}
               accessibilityLabel="Comentar"
-              style={styles.actionButton}
+              style={styles.commentButton}
             />
           ) : null}
 
           {actionError ? (
-            <ErrorText message={actionError} style={styles.actionFeedback} />
+            <ErrorText message={actionError} style={styles.feedback} />
           ) : null}
           {actionMessage ? (
-            <Text
-              style={styles.successText}
-              accessibilityLiveRegion="polite"
-            >
-              {actionMessage}
-            </Text>
+            <InlineMessage
+              tone="success"
+              message={actionMessage}
+              style={styles.feedback}
+            />
           ) : null}
 
           <Text style={styles.sectionTitle}>Tus comentarios</Text>
@@ -410,14 +506,14 @@ const ComplaintCard = ({ complaint, onChanged }) => {
           {messagesStatus === 'error' ? (
             <View>
               <ErrorText message={messagesError} />
-              <TouchableOpacity
-                style={styles.toggleButton}
+              <Pressable
+                style={styles.retryRow}
                 onPress={() => loadMessages()}
                 accessibilityRole="button"
                 accessibilityLabel="Reintentar cargar comentarios"
               >
                 <Text style={styles.toggleText}>Reintentar</Text>
-              </TouchableOpacity>
+              </Pressable>
             </View>
           ) : null}
           {messagesStatus === 'loaded' && messages.length === 0 ? (
@@ -457,165 +553,238 @@ const ComplaintCard = ({ complaint, onChanged }) => {
       />
     </View>
   );
-};
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-  title: {
-    color: colors.textPrimary,
-    fontSize: fontSize.xl,
-    fontWeight: fontWeight.bold,
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.lg,
-    paddingBottom: spacing.md,
-  },
-  content: {
-    flex: 1,
-  },
-  listContent: {
-    flexGrow: 1,
-    paddingHorizontal: spacing.lg,
-    paddingBottom: spacing.xxl + spacing.xl,
-  },
-  card: {
-    backgroundColor: colors.surface,
-    borderRadius: radius.md,
-    padding: spacing.lg,
-    marginBottom: spacing.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  cardHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: spacing.sm,
-  },
-  cardType: {
-    color: colors.textPrimary,
-    fontSize: fontSize.md,
-    fontWeight: fontWeight.bold,
-    flex: 1,
-    marginRight: spacing.sm,
-  },
-  cardDescription: {
-    color: colors.textPrimary,
-    fontSize: fontSize.md,
-    marginBottom: spacing.xs,
-  },
-  toggleButton: {
-    minHeight: touchTarget,
-    justifyContent: 'center',
-    alignSelf: 'flex-start',
-    paddingHorizontal: spacing.xs,
-  },
-  toggleText: {
-    color: colors.primary,
-    fontSize: fontSize.sm,
-    fontWeight: fontWeight.medium,
-    textDecorationLine: 'underline',
-  },
-  cardMeta: {
-    color: colors.textSecondary,
-    fontSize: fontSize.sm,
-    marginTop: spacing.xs,
-  },
-  detailArea: {
-    marginTop: spacing.sm,
-    paddingTop: spacing.sm,
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
-  },
-  resolvedBlock: {
-    gap: spacing.sm,
-    marginBottom: spacing.sm,
-  },
-  cancelledBlock: {
-    gap: spacing.xs,
-    marginBottom: spacing.sm,
-  },
-  cancelledReason: {
-    color: colors.textPrimary,
-    fontSize: fontSize.md,
-    fontWeight: fontWeight.medium,
-  },
-  cancelledNote: {
-    color: colors.textSecondary,
-    fontSize: fontSize.sm,
-  },
-  actionButton: {
-    marginBottom: spacing.sm,
-  },
-  ratingBlock: {
-    marginBottom: spacing.xs,
-  },
-  ratingText: {
-    color: colors.textPrimary,
-    fontSize: fontSize.md,
-    fontWeight: fontWeight.medium,
-  },
-  ratingComment: {
-    color: colors.textSecondary,
-    fontSize: fontSize.sm,
-    marginTop: spacing.xs,
-  },
-  actionFeedback: {
-    marginBottom: spacing.sm,
-  },
-  successText: {
-    color: colors.success,
-    fontSize: fontSize.sm,
-    fontWeight: fontWeight.medium,
-    marginBottom: spacing.sm,
-  },
-  sectionTitle: {
-    color: colors.textPrimary,
-    fontSize: fontSize.md,
-    fontWeight: fontWeight.bold,
-    marginTop: spacing.sm,
-    marginBottom: spacing.xs,
-  },
-  commentsInfo: {
-    color: colors.textSecondary,
-    fontSize: fontSize.sm,
-    marginBottom: spacing.xs,
-  },
-  messageItem: {
-    backgroundColor: colors.background,
-    borderRadius: radius.sm,
-    padding: spacing.sm,
-    marginTop: spacing.xs,
-  },
-  messageBody: {
-    color: colors.textPrimary,
-    fontSize: fontSize.sm,
-  },
-  messageDate: {
-    color: colors.textSecondary,
-    fontSize: fontSize.xs,
-    marginTop: spacing.xs,
-  },
-  fab: {
-    position: 'absolute',
-    right: spacing.xl,
-    bottom: spacing.xl,
-    width: 60,
-    height: 60,
-    minWidth: 56,
-    minHeight: 56,
-    borderRadius: radius.pill,
-    backgroundColor: colors.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-    elevation: 4,
-  },
-  fabText: {
-    color: colors.onPrimary,
-    fontSize: fontSize.xl,
-    fontWeight: fontWeight.bold,
-  },
 });
+
+const createStyles = (colors) =>
+  StyleSheet.create({
+    container: {
+      flex: 1,
+    },
+    header: {
+      paddingHorizontal: spacing.xl,
+      paddingTop: spacing.lg,
+      paddingBottom: spacing.md,
+    },
+    title: {
+      color: colors.textPrimary,
+      fontSize: fontSize.xxl,
+      lineHeight: lineHeight.xxl,
+      fontWeight: fontWeight.heavy,
+      letterSpacing: letterSpacing.title,
+    },
+    subtitle: {
+      color: colors.textSecondary,
+      fontSize: fontSize.sm,
+      lineHeight: lineHeight.sm,
+      marginTop: spacing.xs - 2,
+    },
+    content: {
+      flex: 1,
+    },
+    listContent: {
+      flexGrow: 1,
+      paddingHorizontal: spacing.xl,
+      paddingTop: spacing.xs,
+      paddingBottom: spacing.huge * 2,
+    },
+    card: {
+      backgroundColor: colors.surface,
+      borderRadius: radius.lg,
+      padding: spacing.lg,
+      marginBottom: spacing.md,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    cardHeader: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      marginBottom: spacing.sm,
+    },
+    cardType: {
+      flex: 1,
+      color: colors.textPrimary,
+      fontSize: fontSize.lg,
+      lineHeight: lineHeight.lg,
+      fontWeight: fontWeight.bold,
+      letterSpacing: letterSpacing.title,
+      marginRight: spacing.sm,
+    },
+    cardDescription: {
+      color: colors.textPrimary,
+      fontSize: fontSize.md,
+      lineHeight: lineHeight.md,
+    },
+    inlineToggle: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      alignSelf: 'flex-start',
+      minHeight: 44,
+    },
+    toggleText: {
+      color: colors.primary,
+      fontSize: fontSize.sm,
+      lineHeight: lineHeight.sm,
+      fontWeight: fontWeight.medium,
+      textDecorationLine: 'underline',
+    },
+    toggleIcon: {
+      marginLeft: spacing.xs,
+    },
+    metaGroup: {
+      marginTop: spacing.xs,
+      gap: spacing.xs,
+    },
+    metaRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+    },
+    cardMeta: {
+      color: colors.textSecondary,
+      fontSize: fontSize.sm,
+      lineHeight: lineHeight.sm,
+      marginLeft: spacing.xs + 2,
+      fontVariant: ['tabular-nums'],
+    },
+    detailToggle: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      minHeight: touchTarget,
+      marginTop: spacing.sm,
+      borderTopWidth: 1,
+      borderTopColor: colors.border,
+      paddingTop: spacing.xs,
+    },
+    detailToggleText: {
+      color: colors.primary,
+      fontSize: fontSize.md,
+      fontWeight: fontWeight.medium,
+    },
+    detailArea: {
+      marginTop: spacing.xs,
+      paddingTop: spacing.xs,
+    },
+    cancelledBlock: {
+      flexDirection: 'row',
+      alignItems: 'flex-start',
+      backgroundColor: colors.disabled,
+      borderRadius: radius.md,
+      padding: spacing.md,
+      marginBottom: spacing.md,
+    },
+    cancelledIcon: {
+      marginTop: 2,
+      marginRight: spacing.sm,
+    },
+    cancelledText: {
+      flex: 1,
+    },
+    cancelledReason: {
+      color: colors.textPrimary,
+      fontSize: fontSize.sm,
+      lineHeight: lineHeight.sm,
+      fontWeight: fontWeight.medium,
+    },
+    cancelledNote: {
+      color: colors.textSecondary,
+      fontSize: fontSize.sm,
+      lineHeight: lineHeight.sm,
+      marginTop: spacing.xs,
+    },
+    detailActions: {
+      gap: spacing.sm,
+      marginBottom: spacing.sm,
+    },
+    ratingBlock: {
+      backgroundColor: colors.accentSoft,
+      borderRadius: radius.md,
+      padding: spacing.md,
+      marginBottom: spacing.xs,
+    },
+    ratingRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+    },
+    ratingStars: {
+      flexDirection: 'row',
+      marginRight: spacing.sm,
+    },
+    ratingText: {
+      color: colors.textPrimary,
+      fontSize: fontSize.md,
+      fontWeight: fontWeight.medium,
+    },
+    ratingComment: {
+      color: colors.textSecondary,
+      fontSize: fontSize.sm,
+      lineHeight: lineHeight.sm,
+      marginTop: spacing.xs,
+    },
+    commentButton: {
+      marginBottom: spacing.sm,
+    },
+    feedback: {
+      marginBottom: spacing.sm,
+    },
+    sectionTitle: {
+      color: colors.textPrimary,
+      fontSize: fontSize.md,
+      fontWeight: fontWeight.bold,
+      marginTop: spacing.sm,
+      marginBottom: spacing.sm,
+    },
+    commentsInfo: {
+      color: colors.textSecondary,
+      fontSize: fontSize.sm,
+      lineHeight: lineHeight.sm,
+      marginBottom: spacing.xs,
+    },
+    retryRow: {
+      minHeight: touchTarget,
+      justifyContent: 'center',
+      alignSelf: 'flex-start',
+    },
+    messageItem: {
+      backgroundColor: colors.surfaceMuted,
+      borderRadius: radius.md,
+      padding: spacing.md,
+      marginTop: spacing.sm,
+    },
+    messageBody: {
+      color: colors.textPrimary,
+      fontSize: fontSize.sm,
+      lineHeight: lineHeight.sm,
+    },
+    messageDate: {
+      color: colors.textMuted,
+      fontSize: fontSize.xs,
+      lineHeight: lineHeight.xs,
+      marginTop: spacing.xs,
+      fontVariant: ['tabular-nums'],
+    },
+    fab: {
+      position: 'absolute',
+      right: spacing.xl,
+      bottom: spacing.xl,
+      width: 60,
+      height: 60,
+      minWidth: 56,
+      minHeight: 56,
+      borderRadius: radius.pill,
+      backgroundColor: colors.accent,
+      alignItems: 'center',
+      justifyContent: 'center',
+      elevation: 8,
+      shadowColor: colors.shadow,
+      shadowOffset: { width: 0, height: 10 },
+      shadowOpacity: 0.28,
+      shadowRadius: 18,
+    },
+    fabPressed: {
+      backgroundColor: colors.accentPressed,
+      transform: [{ scale: 0.95 }],
+    },
+  });
 
 export default HomeScreen;

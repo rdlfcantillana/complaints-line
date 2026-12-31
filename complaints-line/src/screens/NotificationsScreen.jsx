@@ -1,10 +1,10 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   FlatList,
+  Pressable,
   RefreshControl,
   StyleSheet,
   Text,
-  TouchableOpacity,
   View,
 } from 'react-native';
 import { useIsFocused } from '@react-navigation/native';
@@ -15,7 +15,7 @@ import {
 } from '../api/notifications';
 import { subscribeRealtime } from '../api/realtime';
 import Button from '../components/Button';
-import ErrorText from '../components/ErrorText';
+import InlineMessage from '../components/InlineMessage';
 import Screen from '../components/Screen';
 import {
   EmptyState,
@@ -27,19 +27,24 @@ import {
   countUnreadNotifications,
   notifyNotificationsChanged,
 } from '../lib/notifications';
-import theme, {
-  colors,
+import { useTheme } from '../context/ThemeContext';
+import {
   fontSize,
   fontWeight,
+  letterSpacing,
+  lineHeight,
   radius,
   spacing,
   touchTarget,
 } from '../theme';
 
 const NOTIFICATIONS_PAGE_LIMIT = 50;
+const keyExtractor = (item) => item.id;
 
 const NotificationsScreen = () => {
   const isFocused = useIsFocused();
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const markingIdsRef = useRef(new Set());
   const [items, setItems] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -48,7 +53,7 @@ const NotificationsScreen = () => {
   const [error, setError] = useState('');
   const [actionError, setActionError] = useState('');
 
-  const loadNotifications = async ({ refresh = false, silent = false } = {}) => {
+  const loadNotifications = useCallback(async ({ refresh = false, silent = false } = {}) => {
     if (refresh) {
       setIsRefreshing(true);
     } else if (!silent) {
@@ -78,26 +83,26 @@ const NotificationsScreen = () => {
         setIsLoading(false);
       }
     }
-  };
+  }, []);
 
   useEffect(() => {
     if (isFocused) {
       loadNotifications();
     }
-  }, [isFocused]);
+  }, [isFocused, loadNotifications]);
 
   useEffect(() => {
     if (!isFocused) return undefined;
     const reload = () => loadNotifications({ silent: true });
     const unsubscribe = subscribeRealtime('notification.created', reload);
     return unsubscribe;
-  }, [isFocused]);
+  }, [isFocused, loadNotifications]);
 
-  const handleRefresh = () => {
+  const handleRefresh = useCallback(() => {
     loadNotifications({ refresh: true });
-  };
+  }, [loadNotifications]);
 
-  const handleMarkRead = async (item) => {
+  const handleMarkRead = useCallback(async (item) => {
     if (!item || item.read) return;
     if (markingIdsRef.current.has(item.id)) return;
     markingIdsRef.current.add(item.id);
@@ -121,7 +126,7 @@ const NotificationsScreen = () => {
     } finally {
       markingIdsRef.current.delete(item.id);
     }
-  };
+  }, []);
 
   const handleMarkAllRead = async () => {
     if (isMarkingAll) return;
@@ -146,46 +151,16 @@ const NotificationsScreen = () => {
 
   const unreadCount = countUnreadNotifications(items);
 
-  const renderNotification = ({ item }) => {
-    const message =
-      item && typeof item.message === 'string' ? item.message : '';
-    const createdAt = formatDate(item ? item.createdAt : null);
-    const isUnread = item && item.read === false;
-
-    return (
-      <TouchableOpacity
-        style={[styles.card, isUnread && styles.cardUnread]}
-        onPress={() => handleMarkRead(item)}
-        activeOpacity={0.8}
-        accessibilityRole="button"
-        accessibilityLabel={
-          isUnread
-            ? `Notificación sin leer: ${message}`
-            : `Notificación leída: ${message}`
-        }
-        accessibilityHint={
-          isUnread ? 'Toca para marcarla como leída' : undefined
-        }
-        accessibilityState={{ disabled: !isUnread }}
-      >
-        <View style={styles.cardHeader}>
-          <View
-            style={[styles.dot, isUnread && styles.dotUnread]}
-            accessibilityElementsHidden
-            importantForAccessibility="no"
-          />
-          {createdAt ? <Text style={styles.cardDate}>{createdAt}</Text> : null}
-        </View>
-        <Text style={[styles.cardMessage, isUnread && styles.cardMessageUnread]}>
-          {message}
-        </Text>
-      </TouchableOpacity>
-    );
-  };
+  const renderNotification = useCallback(
+    ({ item }) => (
+      <NotificationRow item={item} onMarkRead={handleMarkRead} styles={styles} />
+    ),
+    [handleMarkRead, styles],
+  );
 
   const renderContent = () => {
     if (isLoading && items.length === 0) {
-      return <LoadingState />;
+      return <LoadingState message="Cargando avisos…" />;
     }
 
     if (error) {
@@ -200,19 +175,23 @@ const NotificationsScreen = () => {
     return (
       <FlatList
         data={items}
-        keyExtractor={(item) => item.id}
+        keyExtractor={keyExtractor}
         renderItem={renderNotification}
         contentContainerStyle={styles.listContent}
+        showsVerticalScrollIndicator={false}
+        initialNumToRender={8}
+        windowSize={9}
         refreshControl={
           <RefreshControl
             refreshing={isRefreshing}
             onRefresh={handleRefresh}
-            colors={[theme.colors.primary]}
+            colors={[colors.primary]}
             tintColor={colors.primary}
           />
         }
         ListEmptyComponent={
           <EmptyState
+            icon="notifications-outline"
             title="No tienes notificaciones"
             message="Aquí verás los avisos sobre tus quejas."
           />
@@ -224,20 +203,37 @@ const NotificationsScreen = () => {
   return (
     <Screen>
       <View style={styles.container}>
-        <Text style={styles.title}>Avisos</Text>
+        <View style={styles.header}>
+          <Text style={styles.title} accessibilityRole="header">
+            Avisos
+          </Text>
+          {!isLoading && !error && items.length > 0 ? (
+            <Text style={styles.subtitle}>
+              {unreadCount > 0
+                ? `${unreadCount} sin leer`
+                : 'Estás al día'}
+            </Text>
+          ) : null}
+        </View>
         {unreadCount > 0 ? (
           <View style={styles.actions}>
             <Button
               title="Marcar todas como leídas"
               accessibilityLabel="Marcar todas como leídas"
               variant="secondary"
+              icon="checkmark-done-outline"
               loading={isMarkingAll}
               onPress={handleMarkAllRead}
+              disabled={isMarkingAll}
             />
           </View>
         ) : null}
         {actionError ? (
-          <ErrorText message={actionError} style={styles.actionError} />
+          <InlineMessage
+            tone="error"
+            message={actionError}
+            style={styles.actionError}
+          />
         ) : null}
         <View style={styles.content}>{renderContent()}</View>
       </View>
@@ -245,72 +241,150 @@ const NotificationsScreen = () => {
   );
 };
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-  title: {
-    color: colors.textPrimary,
-    fontSize: fontSize.xl,
-    fontWeight: fontWeight.bold,
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.lg,
-    paddingBottom: spacing.md,
-  },
-  actions: {
-    paddingHorizontal: spacing.lg,
-    marginBottom: spacing.md,
-  },
-  actionError: {
-    paddingHorizontal: spacing.lg,
-    marginBottom: spacing.md,
-  },
-  content: {
-    flex: 1,
-  },
-  listContent: {
-    flexGrow: 1,
-    paddingHorizontal: spacing.lg,
-    paddingBottom: spacing.xxl,
-  },
-  card: {
-    backgroundColor: colors.surface,
-    borderRadius: radius.md,
-    padding: spacing.lg,
-    marginBottom: spacing.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    minHeight: touchTarget,
-  },
-  cardUnread: {
-    borderColor: colors.primary,
-  },
-  cardHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: spacing.sm,
-  },
-  dot: {
-    width: 10,
-    height: 10,
-    borderRadius: radius.pill,
-    backgroundColor: 'transparent',
-  },
-  dotUnread: {
-    backgroundColor: colors.primary,
-  },
-  cardDate: {
-    color: colors.textSecondary,
-    fontSize: fontSize.sm,
-  },
-  cardMessage: {
-    color: colors.textPrimary,
-    fontSize: fontSize.md,
-  },
-  cardMessageUnread: {
-    fontWeight: fontWeight.bold,
-  },
+const NotificationRow = React.memo(function NotificationRow({
+  item,
+  onMarkRead,
+  styles,
+}) {
+  const { elevations } = useTheme();
+  const message = item && typeof item.message === 'string' ? item.message : '';
+  const createdAt = formatDate(item ? item.createdAt : null);
+  const isUnread = item && item.read === false;
+
+  return (
+    <Pressable
+      style={({ pressed }) => [
+        styles.card,
+        elevations.card,
+        isUnread && styles.cardUnread,
+        pressed && isUnread && styles.cardPressed,
+      ]}
+      onPress={() => onMarkRead(item)}
+      accessibilityRole="button"
+      accessibilityLabel={
+        isUnread
+          ? `Notificación sin leer: ${message}`
+          : `Notificación leída: ${message}`
+      }
+      accessibilityHint={isUnread ? 'Toca para marcarla como leída' : undefined}
+      accessibilityState={{ disabled: !isUnread }}
+    >
+      <View style={styles.cardHeader}>
+        {isUnread ? (
+          <View style={styles.unreadPill}>
+            <View style={styles.unreadDot} />
+            <Text style={styles.unreadText}>Sin leer</Text>
+          </View>
+        ) : null}
+        {createdAt ? <Text style={styles.cardDate}>{createdAt}</Text> : null}
+      </View>
+      <Text style={[styles.cardMessage, isUnread && styles.cardMessageUnread]}>
+        {message}
+      </Text>
+    </Pressable>
+  );
 });
+
+const createStyles = (colors) =>
+  StyleSheet.create({
+    container: {
+      flex: 1,
+    },
+    header: {
+      flexDirection: 'row',
+      alignItems: 'baseline',
+      justifyContent: 'space-between',
+      paddingHorizontal: spacing.xl,
+      paddingTop: spacing.lg,
+      paddingBottom: spacing.md,
+    },
+    title: {
+      color: colors.textPrimary,
+      fontSize: fontSize.xxl,
+      lineHeight: lineHeight.xxl,
+      fontWeight: fontWeight.heavy,
+      letterSpacing: letterSpacing.title,
+    },
+    subtitle: {
+      color: colors.textSecondary,
+      fontSize: fontSize.sm,
+      lineHeight: lineHeight.sm,
+      marginLeft: spacing.sm,
+    },
+    actions: {
+      paddingHorizontal: spacing.xl,
+      marginBottom: spacing.md,
+    },
+    actionError: {
+      marginHorizontal: spacing.xl,
+      marginBottom: spacing.md,
+    },
+    content: {
+      flex: 1,
+    },
+    listContent: {
+      flexGrow: 1,
+      paddingHorizontal: spacing.xl,
+      paddingBottom: spacing.huge,
+    },
+    card: {
+      backgroundColor: colors.surface,
+      borderRadius: radius.lg,
+      padding: spacing.lg,
+      marginBottom: spacing.md,
+      borderWidth: 1,
+      borderColor: colors.border,
+      minHeight: touchTarget,
+    },
+    cardUnread: {
+      borderWidth: 1.5,
+      borderColor: colors.primary,
+    },
+    cardPressed: {
+      backgroundColor: colors.primarySoft,
+    },
+    cardHeader: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      marginBottom: spacing.sm,
+    },
+    unreadPill: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: colors.accent,
+      borderRadius: radius.pill,
+      paddingHorizontal: spacing.sm,
+      paddingVertical: spacing.xs,
+    },
+    unreadDot: {
+      width: 6,
+      height: 6,
+      borderRadius: radius.pill,
+      backgroundColor: colors.onAccent,
+      marginRight: spacing.xs,
+    },
+    unreadText: {
+      color: colors.onAccent,
+      fontSize: fontSize.xs,
+      fontWeight: fontWeight.bold,
+      letterSpacing: letterSpacing.label,
+    },
+    cardDate: {
+      color: colors.textSecondary,
+      fontSize: fontSize.sm,
+      lineHeight: lineHeight.sm,
+      marginLeft: 'auto',
+      fontVariant: ['tabular-nums'],
+    },
+    cardMessage: {
+      color: colors.textPrimary,
+      fontSize: fontSize.md,
+      lineHeight: lineHeight.md,
+    },
+    cardMessageUnread: {
+      fontWeight: fontWeight.bold,
+    },
+  });
 
 export default NotificationsScreen;

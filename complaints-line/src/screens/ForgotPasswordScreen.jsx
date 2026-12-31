@@ -1,14 +1,24 @@
-import React, { useState } from 'react';
-import { Text, StyleSheet } from 'react-native';
+import React, { useMemo, useState } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
 import Screen from '../components/Screen';
 import Input from '../components/Input';
 import Button from '../components/Button';
-import ErrorText from '../components/ErrorText';
+import InlineMessage from '../components/InlineMessage';
 import { forgotPassword } from '../api/auth';
 import { validateForgotPasswordForm, hasErrors } from '../lib/validation';
-import { colors, fontSize, fontWeight, spacing } from '../theme';
+import { useTheme } from '../context/ThemeContext';
+import {
+  fontSize,
+  fontWeight,
+  letterSpacing,
+  lineHeight,
+  radius,
+  spacing,
+} from '../theme';
 
 const ForgotPasswordScreen = ({ navigation }) => {
+  const { colors, elevations } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const [email, setEmail] = useState('');
   const [errors, setErrors] = useState({});
   const [submitError, setSubmitError] = useState('');
@@ -42,71 +52,93 @@ const ForgotPasswordScreen = ({ navigation }) => {
 
   return (
     <Screen scroll>
-      <Text style={styles.title}>Recuperar contraseña</Text>
-      <Text style={styles.subtitle}>
-        Te enviaremos un código de recuperación a tu correo electrónico.
-      </Text>
-
-      <Input
-        label="Correo electrónico"
-        value={email}
-        onChangeText={setEmail}
-        keyboardType="email-address"
-        autoCapitalize="none"
-        textContentType="emailAddress"
-        accessibilityLabel="Correo electrónico"
-        error={errors.email}
-      />
-
-      {submitError ? <ErrorText message={submitError} style={styles.spacing} /> : null}
-      {successMessage ? (
-        <Text style={styles.success} accessibilityLiveRegion="polite">
-          {successMessage}
+      <View style={styles.header}>
+        <Text style={styles.title} accessibilityRole="header">
+          Recuperar contraseña
         </Text>
-      ) : null}
+        <Text style={styles.subtitle}>
+          Te enviaremos un código de recuperación a tu correo electrónico.
+        </Text>
+      </View>
 
-      <Button
-        title="Enviar código"
-        accessibilityLabel="Enviar código"
-        onPress={handleSendCode}
-        loading={isSubmitting}
-        disabled={isSubmitting}
-        style={styles.sendButton}
-      />
+      <View style={[styles.card, elevations.card]}>
+        <Input
+          label="Correo electrónico"
+          value={email}
+          onChangeText={setEmail}
+          keyboardType="email-address"
+          autoCapitalize="none"
+          textContentType="emailAddress"
+          accessibilityLabel="Correo electrónico"
+          error={errors.email}
+        />
+
+        {submitError ? (
+          <InlineMessage
+            tone="error"
+            message={submitError}
+            style={styles.message}
+          />
+        ) : null}
+        {successMessage ? (
+          <InlineMessage
+            tone="success"
+            message={successMessage}
+            style={styles.message}
+          />
+        ) : null}
+
+        <Button
+          title="Enviar código"
+          accessibilityLabel="Enviar código"
+          onPress={handleSendCode}
+          loading={isSubmitting}
+          disabled={isSubmitting}
+        />
+      </View>
+
       <Button
         title="Volver a iniciar sesión"
         accessibilityLabel="Volver a iniciar sesión"
         variant="secondary"
         onPress={() => navigation.navigate('Login')}
+        style={styles.backButton}
       />
     </Screen>
   );
 };
 
-const styles = StyleSheet.create({
-  title: {
-    color: colors.textPrimary,
-    fontSize: fontSize.xl,
-    fontWeight: fontWeight.bold,
-    marginBottom: spacing.sm,
-  },
-  subtitle: {
-    color: colors.textSecondary,
-    fontSize: fontSize.md,
-    marginBottom: spacing.xl,
-  },
-  spacing: {
-    marginBottom: spacing.md,
-  },
-  success: {
-    color: colors.success,
-    fontSize: fontSize.sm,
-    fontWeight: fontWeight.regular,
-    marginBottom: spacing.md,
-  },
-  sendButton: {
-    marginBottom: spacing.md,
-  },
-});
+const createStyles = (colors) =>
+  StyleSheet.create({
+    header: {
+      marginBottom: spacing.xl,
+    },
+    title: {
+      color: colors.textPrimary,
+      fontSize: fontSize.xxl,
+      lineHeight: lineHeight.xxl,
+      fontWeight: fontWeight.heavy,
+      letterSpacing: letterSpacing.title,
+    },
+    subtitle: {
+      color: colors.textSecondary,
+      fontSize: fontSize.md,
+      lineHeight: lineHeight.md,
+      marginTop: spacing.xs,
+    },
+    card: {
+      backgroundColor: colors.surface,
+      borderRadius: radius.lg,
+      borderWidth: 1,
+      borderColor: colors.border,
+      padding: spacing.lg,
+    },
+    message: {
+      marginBottom: spacing.lg,
+    },
+    backButton: {
+      marginTop: spacing.md,
+    },
+  });
 
 export default ForgotPasswordScreen;

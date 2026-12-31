@@ -1,22 +1,16 @@
-import React, { useEffect, useState } from 'react';
-import {
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
-} from 'react-native';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import Icon from 'react-native-vector-icons/Ionicons';
 import { rateComplaint } from '../api/complaints';
 import { ratingStarLabel } from '../lib/rating';
 import { hasErrors, validateRatingForm } from '../lib/validation';
+import { useTheme } from '../context/ThemeContext';
+import BottomSheet from './BottomSheet';
 import Button from './Button';
 import ErrorText from './ErrorText';
+import InlineMessage from './InlineMessage';
 import Input from './Input';
 import {
-  colors,
   fontSize,
   fontWeight,
   radius,
@@ -27,6 +21,8 @@ import {
 const STARS = [1, 2, 3, 4, 5];
 
 const RatingModal = ({ visible, complaintId, onClose, onSuccess }) => {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const [rating, setRating] = useState(0);
   const [comment, setComment] = useState('');
   const [formErrors, setFormErrors] = useState({});
@@ -83,179 +79,130 @@ const RatingModal = ({ visible, complaintId, onClose, onSuccess }) => {
   };
 
   return (
-    <Modal
+    <BottomSheet
       visible={visible}
-      transparent
-      animationType="slide"
-      onRequestClose={onClose}
+      onClose={onClose}
+      title="Calificar servicio"
+      subtitle="¿Cómo calificas la atención de tu queja?"
+      footer={
+        <>
+          <Button
+            title="Cancelar"
+            variant="secondary"
+            onPress={onClose}
+            disabled={isSubmitting}
+            accessibilityLabel="Cancelar"
+            style={styles.actionButton}
+          />
+          <Button
+            title="Enviar calificación"
+            onPress={handleSubmit}
+            loading={isSubmitting}
+            disabled={isSubmitting}
+            accessibilityLabel="Enviar calificación"
+            style={styles.actionButton}
+          />
+        </>
+      }
     >
-      <View style={styles.overlay}>
-        <KeyboardAvoidingView
-          style={styles.keyboardContainer}
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        >
-          <ScrollView
-            contentContainerStyle={styles.scrollContent}
-            keyboardShouldPersistTaps="handled"
-          >
-            <View style={styles.modalContent}>
-              <Text style={styles.title}>Calificar servicio</Text>
-              <Text style={styles.subtitle}>
-                ¿Cómo calificas la atención de tu queja?
-              </Text>
-
-              <View style={styles.starsRow}>
-                {STARS.map((value) => {
-                  const isSelected = value <= rating;
-                  return (
-                    <TouchableOpacity
-                      key={value}
-                      style={styles.starButton}
-                      onPress={() => handleSelectRating(value)}
-                      accessibilityRole="button"
-                      accessibilityLabel={ratingStarLabel(value)}
-                      accessibilityState={{ selected: rating === value }}
-                    >
-                      <Text
-                        style={[
-                          styles.star,
-                          isSelected ? styles.starSelected : styles.starUnselected,
-                        ]}
-                      >
-                        {isSelected ? '★' : '☆'}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
-              {rating > 0 ? (
-                <Text style={styles.ratingValue}>{`${rating}/5`}</Text>
-              ) : null}
-              {formErrors.rating ? (
-                <ErrorText message={formErrors.rating} style={styles.fieldError} />
-              ) : null}
-
-              <Input
-                label="Comentario (opcional)"
-                value={comment}
-                onChangeText={(value) => {
-                  setComment(value);
-                  if (formErrors.comment) {
-                    setFormErrors((current) => {
-                      const next = { ...current };
-                      delete next.comment;
-                      return next;
-                    });
-                  }
-                }}
-                placeholder="Cuéntanos sobre el servicio recibido"
-                multiline
-                maxLength={500}
-                accessibilityLabel="Comentario de calificación"
-                error={formErrors.comment}
-                helper={`${comment.length}/500`}
+      <View style={styles.starsRow}>
+        {STARS.map((value) => {
+          const isSelected = value <= rating;
+          return (
+            <Pressable
+              key={value}
+              style={({ pressed }) => [
+                styles.starButton,
+                isSelected && styles.starButtonSelected,
+                pressed && styles.starButtonPressed,
+              ]}
+              onPress={() => handleSelectRating(value)}
+              accessibilityRole="button"
+              accessibilityLabel={ratingStarLabel(value)}
+              accessibilityState={{ selected: isSelected }}
+            >
+              <Icon
+                name={isSelected ? 'star' : 'star-outline'}
+                size={32}
+                color={isSelected ? colors.accentInk : colors.borderStrong}
               />
-
-              {submitError ? (
-                <ErrorText message={submitError} style={styles.submitError} />
-              ) : null}
-
-              <View style={styles.actions}>
-                <Button
-                  title="Cancelar"
-                  variant="secondary"
-                  onPress={onClose}
-                  disabled={isSubmitting}
-                  accessibilityLabel="Cancelar"
-                  style={styles.actionButton}
-                />
-                <Button
-                  title="Enviar calificación"
-                  onPress={handleSubmit}
-                  loading={isSubmitting}
-                  disabled={isSubmitting}
-                  accessibilityLabel="Enviar calificación"
-                  style={styles.actionButton}
-                />
-              </View>
-            </View>
-          </ScrollView>
-        </KeyboardAvoidingView>
+            </Pressable>
+          );
+        })}
       </View>
-    </Modal>
+      <Text style={styles.ratingValue} accessibilityLiveRegion="polite">
+        {rating > 0 ? `${rating}/5` : 'Toca una estrella para calificar'}
+      </Text>
+      {formErrors.rating ? (
+        <ErrorText message={formErrors.rating} style={styles.fieldError} />
+      ) : null}
+
+      <Input
+        label="Comentario (opcional)"
+        value={comment}
+        onChangeText={(value) => {
+          setComment(value);
+          if (formErrors.comment) {
+            setFormErrors((current) => {
+              const next = { ...current };
+              delete next.comment;
+              return next;
+            });
+          }
+        }}
+        placeholder="Cuéntanos sobre el servicio recibido"
+        multiline
+        maxLength={500}
+        accessibilityLabel="Comentario de calificación"
+        error={formErrors.comment}
+        helper={`${comment.length}/500`}
+      />
+
+      {submitError ? (
+        <InlineMessage tone="error" message={submitError} style={styles.submitError} />
+      ) : null}
+    </BottomSheet>
   );
 };
 
-const styles = StyleSheet.create({
-  overlay: {
-    flex: 1,
-    backgroundColor: colors.overlay,
-    justifyContent: 'flex-end',
-  },
-  keyboardContainer: {
-    maxHeight: '92%',
-  },
-  scrollContent: {
-    padding: spacing.lg,
-  },
-  modalContent: {
-    backgroundColor: colors.surface,
-    borderRadius: radius.lg,
-    padding: spacing.lg,
-  },
-  title: {
-    color: colors.textPrimary,
-    fontSize: fontSize.xl,
-    fontWeight: fontWeight.bold,
-    marginBottom: spacing.xs,
-  },
-  subtitle: {
-    color: colors.textSecondary,
-    fontSize: fontSize.sm,
-    marginBottom: spacing.md,
-  },
-  starsRow: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    gap: spacing.xs,
-  },
-  starButton: {
-    minWidth: touchTarget,
-    minHeight: touchTarget,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  star: {
-    fontSize: 32,
-    lineHeight: 38,
-  },
-  starSelected: {
-    color: colors.warning,
-  },
-  starUnselected: {
-    color: colors.border,
-  },
-  ratingValue: {
-    color: colors.textPrimary,
-    fontSize: fontSize.md,
-    fontWeight: fontWeight.medium,
-    textAlign: 'center',
-    marginTop: spacing.xs,
-  },
-  fieldError: {
-    marginTop: spacing.xs,
-    marginBottom: spacing.sm,
-  },
-  submitError: {
-    marginBottom: spacing.md,
-  },
-  actions: {
-    flexDirection: 'row',
-    gap: spacing.sm,
-  },
-  actionButton: {
-    flex: 1,
-  },
-});
+const createStyles = (colors) =>
+  StyleSheet.create({
+    starsRow: {
+      flexDirection: 'row',
+      justifyContent: 'center',
+      gap: spacing.sm,
+      marginBottom: spacing.sm,
+    },
+    starButton: {
+      width: touchTarget + 4,
+      height: touchTarget + 4,
+      borderRadius: radius.pill,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    starButtonSelected: {
+      backgroundColor: colors.accentSoft,
+    },
+    starButtonPressed: {
+      transform: [{ scale: 0.94 }],
+    },
+    ratingValue: {
+      color: colors.textSecondary,
+      fontSize: fontSize.sm,
+      fontWeight: fontWeight.medium,
+      textAlign: 'center',
+      marginBottom: spacing.lg,
+    },
+    fieldError: {
+      marginTop: -spacing.sm,
+      marginBottom: spacing.md,
+    },
+    submitError: {
+      marginBottom: spacing.md,
+    },
+    actionButton: {
+      flex: 1,
+    },
+  });
 
 export default RatingModal;

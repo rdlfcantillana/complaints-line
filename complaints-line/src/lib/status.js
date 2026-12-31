@@ -20,21 +20,24 @@ export function cancelReasonLabel(reason) {
   return CANCEL_REASON_LABELS[key] || CANCEL_REASON_LABELS.OTRO;
 }
 
-export function getStatusPresentation(status) {
+export function getStatusPresentation(status, palette = colors) {
   const label = String(status ?? '').trim();
-  const palette = colors.status[label];
+  const statusPalette = palette && palette.status ? palette.status : colors.status;
+  const entry = statusPalette[label];
 
-  if (!label || !palette || !STATUS_LABELS[label]) {
+  if (!label || !entry || !STATUS_LABELS[label]) {
     return {
       label: 'Sin estado',
-      color: colors.textSecondary,
-      backgroundColor: colors.border,
+      color: palette.textSecondary,
+      backgroundColor: palette.border,
+      dotColor: palette.textSecondary,
     };
   }
 
   return {
     label: STATUS_LABELS[label],
-    color: palette.color,
-    backgroundColor: palette.backgroundColor,
+    color: entry.color,
+    backgroundColor: entry.backgroundColor,
+    dotColor: entry.dotColor || entry.color,
   };
 }

@@ -1,15 +1,26 @@
-import React, { useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
+import React, { useMemo, useState } from 'react';
+import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Screen from '../components/Screen';
 import Input from '../components/Input';
 import Button from '../components/Button';
-import ErrorText from '../components/ErrorText';
+import InlineMessage from '../components/InlineMessage';
 import { useAuth } from '../context/AuthContext';
 import { validateLoginForm, hasErrors } from '../lib/validation';
-import { colors, fontSize, fontWeight, spacing, touchTarget } from '../theme';
+import { useTheme } from '../context/ThemeContext';
+import {
+  fontSize,
+  fontWeight,
+  letterSpacing,
+  lineHeight,
+  radius,
+  spacing,
+  touchTarget,
+} from '../theme';
 
 const LoginScreen = ({ navigation }) => {
   const { login } = useAuth();
+  const { colors, elevations } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [errors, setErrors] = useState({});
@@ -41,51 +52,66 @@ const LoginScreen = ({ navigation }) => {
 
   return (
     <Screen scroll>
-      <Text style={styles.title}>Iniciar sesión</Text>
-      <Text style={styles.subtitle}>
-        Ingresa con tu cédula o correo para consultar tus quejas.
-      </Text>
+      <View style={styles.header}>
+        <Text style={styles.title} accessibilityRole="header">
+          Iniciar sesión
+        </Text>
+        <Text style={styles.subtitle}>
+          Ingresa con tu cédula o correo para consultar tus quejas.
+        </Text>
+      </View>
 
-      <Input
-        label="Cédula o correo"
-        value={identifier}
-        onChangeText={setIdentifier}
-        autoCapitalize="none"
-        keyboardType="email-address"
-        textContentType="username"
-        accessibilityLabel="Cédula o correo"
-        error={errors.identifier}
-      />
-      <Input
-        label="Contraseña"
-        value={password}
-        onChangeText={setPassword}
-        secureTextEntry
-        textContentType="password"
-        autoCapitalize="none"
-        accessibilityLabel="Contraseña"
-        error={errors.password}
-      />
+      <View style={[styles.card, elevations.card]}>
+        <Input
+          label="Cédula o correo"
+          value={identifier}
+          onChangeText={setIdentifier}
+          autoCapitalize="none"
+          keyboardType="email-address"
+          textContentType="username"
+          accessibilityLabel="Cédula o correo"
+          error={errors.identifier}
+        />
+        <Input
+          label="Contraseña"
+          value={password}
+          onChangeText={setPassword}
+          secureTextEntry
+          textContentType="password"
+          autoCapitalize="none"
+          accessibilityLabel="Contraseña"
+          error={errors.password}
+        />
 
-      {submitError ? <ErrorText message={submitError} style={styles.error} /> : null}
+        {submitError ? (
+          <InlineMessage
+            tone="error"
+            message={submitError}
+            style={styles.submitError}
+          />
+        ) : null}
 
-      <Button
-        title="Ingresar"
-        accessibilityLabel="Ingresar"
-        onPress={handleLogin}
-        loading={isSubmitting}
-        disabled={isSubmitting}
-      />
+        <Button
+          title="Ingresar"
+          accessibilityLabel="Ingresar"
+          onPress={handleLogin}
+          loading={isSubmitting}
+          disabled={isSubmitting}
+        />
+      </View>
 
       <View style={styles.links}>
-        <TouchableOpacity
-          style={styles.link}
-          onPress={() => navigation.navigate('Register')}
-          accessibilityRole="link"
-          accessibilityLabel="Crear cuenta"
-        >
-          <Text style={styles.linkText}>Crear cuenta</Text>
-        </TouchableOpacity>
+        <View style={styles.signupRow}>
+          <Text style={styles.signupPrompt}>¿No tienes cuenta?</Text>
+          <TouchableOpacity
+            style={styles.link}
+            onPress={() => navigation.navigate('Register')}
+            accessibilityRole="link"
+            accessibilityLabel="Crear cuenta"
+          >
+            <Text style={styles.linkText}>Crear cuenta</Text>
+          </TouchableOpacity>
+        </View>
         <TouchableOpacity
           style={styles.link}
           onPress={() => navigation.navigate('ForgotPassword')}
@@ -99,37 +125,61 @@ const LoginScreen = ({ navigation }) => {
   );
 };
 
-const styles = StyleSheet.create({
-  title: {
-    color: colors.textPrimary,
-    fontSize: fontSize.xl,
-    fontWeight: fontWeight.bold,
-    marginBottom: spacing.sm,
-  },
-  subtitle: {
-    color: colors.textSecondary,
-    fontSize: fontSize.md,
-    marginBottom: spacing.xl,
-  },
-  error: {
-    marginBottom: spacing.md,
-  },
-  links: {
-    marginTop: spacing.lg,
-    alignItems: 'center',
-  },
-  link: {
-    minHeight: touchTarget,
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: spacing.md,
-  },
-  linkText: {
-    color: colors.primary,
-    fontSize: fontSize.md,
-    fontWeight: fontWeight.medium,
-    textDecorationLine: 'underline',
-  },
-});
+const createStyles = (colors) =>
+  StyleSheet.create({
+    header: {
+      marginBottom: spacing.xl,
+    },
+    title: {
+      color: colors.textPrimary,
+      fontSize: fontSize.xxl,
+      lineHeight: lineHeight.xxl,
+      fontWeight: fontWeight.heavy,
+      letterSpacing: letterSpacing.title,
+    },
+    subtitle: {
+      color: colors.textSecondary,
+      fontSize: fontSize.md,
+      lineHeight: lineHeight.md,
+      marginTop: spacing.xs,
+    },
+    card: {
+      backgroundColor: colors.surface,
+      borderRadius: radius.lg,
+      borderWidth: 1,
+      borderColor: colors.border,
+      padding: spacing.lg,
+    },
+    submitError: {
+      marginBottom: spacing.lg,
+    },
+    links: {
+      marginTop: spacing.lg,
+      alignItems: 'center',
+    },
+    signupRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      flexWrap: 'wrap',
+    },
+    signupPrompt: {
+      color: colors.textSecondary,
+      fontSize: fontSize.md,
+      lineHeight: lineHeight.md,
+    },
+    link: {
+      minHeight: touchTarget,
+      justifyContent: 'center',
+      alignItems: 'center',
+      paddingHorizontal: spacing.sm,
+    },
+    linkText: {
+      color: colors.primary,
+      fontSize: fontSize.md,
+      fontWeight: fontWeight.medium,
+      textDecorationLine: 'underline',
+    },
+  });
 
 export default LoginScreen;

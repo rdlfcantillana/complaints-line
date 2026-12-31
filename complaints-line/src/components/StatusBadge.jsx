@@ -1,34 +1,50 @@
-import React from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import React, { useMemo } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
 import { getStatusPresentation } from '../lib/status';
-import { fontSize, fontWeight, radius, spacing } from '../theme';
+import { useTheme } from '../context/ThemeContext';
+import { fontSize, fontWeight, letterSpacing, radius, spacing } from '../theme';
 
 const StatusBadge = ({ status }) => {
-  const { label, color, backgroundColor } = getStatusPresentation(status);
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(), []);
+  const { label, color, backgroundColor, dotColor } = getStatusPresentation(
+    status,
+    colors,
+  );
 
   return (
-    <View style={[styles.badge, { backgroundColor }]}>
-      <Text
-        style={[styles.text, { color }]}
-        accessibilityLabel={label}
-      >
-        {label}
-      </Text>
+    <View style={[styles.badge, { backgroundColor }]} accessibilityLabel={label}>
+      <View
+        style={[styles.dot, { backgroundColor: dotColor }]}
+        accessibilityElementsHidden
+        importantForAccessibility="no"
+      />
+      <Text style={[styles.text, { color }]}>{label}</Text>
     </View>
   );
 };
 
-const styles = StyleSheet.create({
-  badge: {
-    alignSelf: 'flex-start',
-    borderRadius: radius.pill,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.xs,
-  },
-  text: {
-    fontSize: fontSize.xs,
-    fontWeight: fontWeight.medium,
-  },
-});
+const createStyles = () =>
+  StyleSheet.create({
+    badge: {
+      alignSelf: 'flex-start',
+      flexDirection: 'row',
+      alignItems: 'center',
+      borderRadius: radius.pill,
+      paddingHorizontal: spacing.md - 2,
+      paddingVertical: spacing.xs + 1,
+    },
+    dot: {
+      width: 7,
+      height: 7,
+      borderRadius: radius.pill,
+      marginRight: spacing.xs + 2,
+    },
+    text: {
+      fontSize: fontSize.xs,
+      fontWeight: fontWeight.bold,
+      letterSpacing: letterSpacing.label,
+    },
+  });
 
 export default StatusBadge;

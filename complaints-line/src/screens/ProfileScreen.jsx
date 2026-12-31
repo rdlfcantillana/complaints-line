@@ -1,25 +1,35 @@
-import React, { useEffect, useState } from 'react';
-import { Text, StyleSheet, View } from 'react-native';
+import React, { useEffect, useMemo, useState } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
 import Screen from '../components/Screen';
 import Input from '../components/Input';
 import Button from '../components/Button';
-import ErrorText from '../components/ErrorText';
+import InlineMessage from '../components/InlineMessage';
 import { ErrorState, LoadingState } from '../components/ScreenState';
 import { changePassword, me, updateMe } from '../api/auth';
 import { useAuth } from '../context/AuthContext';
+import { useTheme } from '../context/ThemeContext';
 import { toFieldErrors } from '../lib/apiError';
 import {
   hasErrors,
   validateChangePasswordForm,
   validateProfileForm,
 } from '../lib/validation';
-import { colors, fontSize, fontWeight, spacing } from '../theme';
+import {
+  fontSize,
+  fontWeight,
+  letterSpacing,
+  lineHeight,
+  radius,
+  spacing,
+} from '../theme';
 
 const PASSWORD_HELPER =
   'Mínimo 8 caracteres, con mayúscula, minúscula, número y símbolo.';
 
 const ProfileScreen = () => {
   const { logout, updateUser, user, applySession } = useAuth();
+  const { colors, elevations } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
 
   const [name, setName] = useState(user?.name ?? '');
   const [lastname, setLastname] = useState(user?.lastname ?? '');
@@ -193,7 +203,7 @@ const ProfileScreen = () => {
 
   if (isLoading) {
     return (
-      <Screen scroll>
+      <Screen>
         <LoadingState message="Cargando perfil…" />
       </Screen>
     );
@@ -201,18 +211,39 @@ const ProfileScreen = () => {
 
   if (loadError) {
     return (
-      <Screen scroll>
+      <Screen>
         <ErrorState message={loadError} onRetry={loadProfile} />
       </Screen>
     );
   }
 
+  const initials =
+    `${(name || '').trim().charAt(0)}${(lastname || '').trim().charAt(0)}`.toUpperCase() ||
+    'C';
+  const displayName =
+    `${(name || '').trim()} ${(lastname || '').trim()}`.trim() || 'Tu cuenta';
+  const displayEmail = (email || '').trim() || 'Sin correo';
+
   return (
     <Screen scroll>
-      <Text style={styles.title}>Perfil</Text>
+      <Text style={styles.title} accessibilityRole="header">
+        Perfil
+      </Text>
 
-      <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Datos personales</Text>
+      <View style={[styles.identityCard, elevations.card]}>
+        <View style={styles.avatar} accessibilityElementsHidden importantForAccessibility="no">
+          <Text style={styles.avatarText}>{initials}</Text>
+        </View>
+        <View style={styles.identityText}>
+          <Text style={styles.identityName}>{displayName}</Text>
+          <Text style={styles.identityEmail}>{displayEmail}</Text>
+        </View>
+      </View>
+
+      <View style={[styles.section, elevations.card]}>
+        <Text style={styles.sectionTitle} accessibilityRole="header">
+          Datos personales
+        </Text>
         <Input
           label="Nombre"
           value={name}
@@ -241,12 +272,10 @@ const ProfileScreen = () => {
         />
 
         {profileSubmitError ? (
-          <ErrorText message={profileSubmitError} style={styles.error} />
+          <InlineMessage tone="error" message={profileSubmitError} style={styles.message} />
         ) : null}
         {profileSuccess ? (
-          <Text style={styles.success} accessibilityLiveRegion="polite">
-            {profileSuccess}
-          </Text>
+          <InlineMessage tone="success" message={profileSuccess} style={styles.message} />
         ) : null}
 
         <Button
@@ -258,8 +287,10 @@ const ProfileScreen = () => {
         />
       </View>
 
-      <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Cambiar contraseña</Text>
+      <View style={[styles.section, elevations.card]}>
+        <Text style={styles.sectionTitle} accessibilityRole="header">
+          Cambiar contraseña
+        </Text>
         <Input
           label="Contraseña actual"
           value={currentPassword}
@@ -292,12 +323,10 @@ const ProfileScreen = () => {
         />
 
         {passwordSubmitError ? (
-          <ErrorText message={passwordSubmitError} style={styles.error} />
+          <InlineMessage tone="error" message={passwordSubmitError} style={styles.message} />
         ) : null}
         {passwordSuccess ? (
-          <Text style={styles.success} accessibilityLiveRegion="polite">
-            {passwordSuccess}
-          </Text>
+          <InlineMessage tone="success" message={passwordSuccess} style={styles.message} />
         ) : null}
 
         <Button
@@ -309,45 +338,92 @@ const ProfileScreen = () => {
         />
       </View>
 
-      <View style={styles.section}>
-        <Button
-          title="Cerrar sesión"
-          accessibilityLabel="Cerrar sesión"
-          variant="danger"
-          onPress={handleLogout}
-          loading={isLoggingOut}
-          disabled={isLoggingOut}
-        />
-      </View>
+      <Button
+        title="Cerrar sesión"
+        accessibilityLabel="Cerrar sesión"
+        variant="danger"
+        icon="log-out-outline"
+        onPress={handleLogout}
+        loading={isLoggingOut}
+        disabled={isLoggingOut}
+        style={styles.logout}
+      />
     </Screen>
   );
 };
 
-const styles = StyleSheet.create({
-  title: {
-    color: colors.textPrimary,
-    fontSize: fontSize.xl,
-    fontWeight: fontWeight.bold,
-    marginBottom: spacing.lg,
-  },
-  section: {
-    marginBottom: spacing.xl,
-  },
-  sectionTitle: {
-    color: colors.textPrimary,
-    fontSize: fontSize.lg,
-    fontWeight: fontWeight.medium,
-    marginBottom: spacing.md,
-  },
-  error: {
-    marginBottom: spacing.md,
-  },
-  success: {
-    color: colors.success,
-    fontSize: fontSize.sm,
-    fontWeight: fontWeight.regular,
-    marginBottom: spacing.md,
-  },
-});
+const createStyles = (colors) =>
+  StyleSheet.create({
+    title: {
+      color: colors.textPrimary,
+      fontSize: fontSize.xxl,
+      lineHeight: lineHeight.xxl,
+      fontWeight: fontWeight.heavy,
+      letterSpacing: letterSpacing.title,
+      marginBottom: spacing.lg,
+    },
+    identityCard: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: colors.surface,
+      borderRadius: radius.lg,
+      borderWidth: 1,
+      borderColor: colors.border,
+      padding: spacing.lg,
+      marginBottom: spacing.lg,
+    },
+    avatar: {
+      width: 56,
+      height: 56,
+      borderRadius: radius.pill,
+      backgroundColor: colors.primarySoft,
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginRight: spacing.md,
+    },
+    avatarText: {
+      color: colors.primary,
+      fontSize: fontSize.xl,
+      fontWeight: fontWeight.heavy,
+    },
+    identityText: {
+      flex: 1,
+    },
+    identityName: {
+      color: colors.textPrimary,
+      fontSize: fontSize.lg,
+      lineHeight: lineHeight.lg,
+      fontWeight: fontWeight.bold,
+      letterSpacing: letterSpacing.title,
+    },
+    identityEmail: {
+      color: colors.textSecondary,
+      fontSize: fontSize.sm,
+      lineHeight: lineHeight.sm,
+      marginTop: spacing.xs - 2,
+    },
+    section: {
+      backgroundColor: colors.surface,
+      borderRadius: radius.lg,
+      borderWidth: 1,
+      borderColor: colors.border,
+      padding: spacing.lg,
+      marginBottom: spacing.lg,
+    },
+    sectionTitle: {
+      color: colors.textPrimary,
+      fontSize: fontSize.lg,
+      lineHeight: lineHeight.lg,
+      fontWeight: fontWeight.bold,
+      letterSpacing: letterSpacing.title,
+      marginBottom: spacing.lg,
+    },
+    message: {
+      marginBottom: spacing.lg,
+    },
+    logout: {
+      marginBottom: spacing.md,
+    },
+  });
 
 export default ProfileScreen;
