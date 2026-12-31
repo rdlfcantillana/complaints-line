@@ -1,123 +1,187 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, FlatList, TouchableOpacity } from 'react-native';
-import { getAllComplaints } from '../api/ciudadanoApi';
-import ComplaintFormModal from '../components/ComplaintFormModal';
+import {
+  FlatList,
+  RefreshControl,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from 'react-native';
 import { useIsFocused } from '@react-navigation/native';
+import { getMyComplaints } from '../api/complaints';
+import ComplaintFormModal from '../components/ComplaintFormModal';
+import Screen from '../components/Screen';
+import StatusBadge from '../components/StatusBadge';
+import {
+  EmptyState,
+  ErrorState,
+  LoadingState,
+} from '../components/ScreenState';
+import { formatCoordinates, formatDate } from '../lib/format';
+import theme, {
+  colors,
+  fontSize,
+  fontWeight,
+  radius,
+  spacing,
+  touchTarget,
+} from '../theme';
+
+const MAX_DESCRIPTION_LENGTH = 120;
 
 const HomeScreen = () => {
   const isFocused = useIsFocused();
-  const [complaints, setComplaints] = useState([]);
-  const [isModalVisible, setModalVisible] = useState(false);
-  const [description, setDescription] = useState('');
-  const [selectedType, setSelectedType] = useState('');
-  const [location, setLocation] = useState('');
-  const [latitude, setLatitude] = useState(null);
-  const [longitude, setLongitude] = useState(null);
+  const [items, setItems] = useState([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [error, setError] = useState('');
+  const [isModalVisible, setIsModalVisible] = useState(false);
 
-  const fetchComplaints = async () => {
+  const loadComplaints = async ({ refresh = false } = {}) => {
+    if (refresh) {
+      setIsRefreshing(true);
+    } else {
+      setIsLoading(true);
+    }
+    setError('');
+
     try {
-      const response = await getAllComplaints();
-
-      const sortedComplaints = response.sort((a, b) => {
-        if (a.status === 'realizado' && b.status !== 'realizado') {
-          return 1;
-        }
-        if (a.status !== 'realizado' && b.status === 'realizado') {
-          return -1;
-        }
-        return new Date(b.createdAt) - new Date(a.createdAt);
-      });
-
-      setComplaints(sortedComplaints);
-    } catch (error) {
-      console.error(error);
+      const result = await getMyComplaints();
+      setItems(Array.isArray(result && result.items) ? result.items : []);
+    } catch (loadError) {
+      setError(
+        loadError && loadError.message
+          ? loadError.message
+          : 'No pudimos cargar tus quejas.',
+      );
+    } finally {
+      if (refresh) {
+        setIsRefreshing(false);
+      } else {
+        setIsLoading(false);
+      }
     }
   };
 
   useEffect(() => {
     if (isFocused) {
-      fetchComplaints();
+      loadComplaints();
     }
   }, [isFocused]);
 
-  const renderComplaint = ({ item }) => (
-    <ComplaintCard complaint={item} />
-  );
+  const handleRefresh = () => {
+    loadComplaints({ refresh: true });
+  };
 
-  const resetForm = () => {
-    setDescription('');
-    setSelectedType('');
-    setLocation('');
-    setLatitude(null);
-    setLongitude(null);
+  const renderComplaint = ({ item }) => <ComplaintCard complaint={item} />;
+
+  const renderContent = () => {
+    if (isLoading && items.length === 0) {
+      return <LoadingState />;
+    }
+
+    if (error) {
+      return (
+        <ErrorState
+          message="No pudimos cargar tus quejas."
+          onRetry={() => loadComplaints()}
+        />
+      );
+    }
+
+    return (
+      <FlatList
+        data={items}
+        keyExtractor={(item) => item.id}
+        renderItem={renderComplaint}
+        contentContainerStyle={styles.listContent}
+        refreshControl={
+          <RefreshControl
+            refreshing={isRefreshing}
+            onRefresh={handleRefresh}
+            colors={[theme.colors.primary]}
+            tintColor={colors.primary}
+          />
+        }
+        ListEmptyComponent={
+          <EmptyState
+            title="Aún no has creado quejas"
+            message="Pulsa el botón + para registrar tu primera queja."
+          />
+        }
+      />
+    );
   };
 
   return (
-    <View style={styles.container}>
-      <Text style={styles.title}>Complaint Dashboard</Text>
-      <FlatList
-        data={complaints}
-        renderItem={renderComplaint}
-        keyExtractor={(item) => item._id.toString()}
-      />
-      <TouchableOpacity
-        style={styles.fab}
-        onPress={() => {
-          setModalVisible(true);
-          resetForm();
-        }}
-      >
-        <Text style={styles.fabText}>+</Text>
-      </TouchableOpacity>
-      <ComplaintFormModal
-        isVisible={isModalVisible}
-        onClose={() => setModalVisible(false)}
-        resetForm={resetForm}
-        description={description}
-        setDescription={setDescription}
-        selectedType={selectedType}
-        setSelectedType={setSelectedType}
-        location={location}
-        setLocation={setLocation}
-        latitude={latitude}
-        setLatitude={setLatitude}
-        longitude={longitude}
-        setLongitude={setLongitude}
-      />
-    </View>
+    <Screen>
+      <View style={styles.container}>
+        <Text style={styles.title}>Mis quejas</Text>
+        <View style={styles.content}>{renderContent()}</View>
+
+        <TouchableOpacity
+          style={styles.fab}
+          onPress={() => setIsModalVisible(true)}
+          accessibilityRole="button"
+          accessibilityLabel="Crear queja"
+        >
+          <Text style={styles.fabText}>+</Text>
+        </TouchableOpacity>
+
+        <ComplaintFormModal
+          visible={isModalVisible}
+          onClose={() => setIsModalVisible(false)}
+          onCreated={() => loadComplaints()}
+        />
+      </View>
+    </Screen>
   );
 };
 
 const ComplaintCard = ({ complaint }) => {
   const [showFullDescription, setShowFullDescription] = useState(false);
-  const toggleDescription = () => setShowFullDescription(!showFullDescription);
-
-  const getStatusStyle = (status) => {
-    switch (status) {
-      case 'pendiente':
-        return { color: 'red' };
-      case 'en proceso':
-        return { color: 'blue' };
-      case 'realizado':
-        return { color: 'green' };
-      default:
-        return { color: 'black' };
-    }
-  };
+  const description =
+    complaint && typeof complaint.description === 'string'
+      ? complaint.description
+      : '';
+  const isLongDescription = description.length > MAX_DESCRIPTION_LENGTH;
+  const visibleDescription =
+    showFullDescription || !isLongDescription
+      ? description
+      : `${description.slice(0, MAX_DESCRIPTION_LENGTH)}…`;
+  const typeName =
+    complaint && complaint.type && complaint.type.name
+      ? complaint.type.name
+      : 'Sin tipo';
+  const coordinates = formatCoordinates(
+    complaint ? complaint.locationLat : null,
+    complaint ? complaint.locationLon : null,
+  );
+  const createdAt = formatDate(complaint ? complaint.createdAt : null);
 
   return (
-    <View style={styles.complaintCard}>
-      <Text style={styles.complaintTitle}>
-        {showFullDescription ? complaint.description : `${complaint.description.substring(0, 100)}...`}
-      </Text>
-      {complaint.description.length > 100 && (
-        <TouchableOpacity onPress={toggleDescription}>
-          <Text style={styles.toggleText}>{showFullDescription ? 'Ver menos' : 'Ver más'}</Text>
+    <View style={styles.card}>
+      <View style={styles.cardHeader}>
+        <Text style={styles.cardType}>{typeName}</Text>
+        <StatusBadge status={complaint ? complaint.status : null} />
+      </View>
+      <Text style={styles.cardDescription}>{visibleDescription}</Text>
+      {isLongDescription ? (
+        <TouchableOpacity
+          style={styles.toggleButton}
+          onPress={() => setShowFullDescription((value) => !value)}
+          accessibilityRole="button"
+          accessibilityLabel={showFullDescription ? 'Ver menos' : 'Ver más'}
+        >
+          <Text style={styles.toggleText}>
+            {showFullDescription ? 'Ver menos' : 'Ver más'}
+          </Text>
         </TouchableOpacity>
-      )}
-      <Text>{`${complaint.location_coordinates.lat}, ${complaint.location_coordinates.lon}`}</Text>
-      <Text>Type: {complaint.type}</Text>
-      <Text style={getStatusStyle(complaint.status)}>Status: {complaint.status}</Text>
+      ) : null}
+      {createdAt ? <Text style={styles.cardMeta}>{createdAt}</Text> : null}
+      {coordinates ? (
+        <Text style={styles.cardMeta}>{coordinates}</Text>
+      ) : null}
     </View>
   );
 };
@@ -125,43 +189,84 @@ const ComplaintCard = ({ complaint }) => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    padding: 20,
-    backgroundColor: '#f5f5f5',
   },
   title: {
-    fontSize: 24,
-    fontWeight: 'bold',
-    marginBottom: 20,
+    color: colors.textPrimary,
+    fontSize: fontSize.xl,
+    fontWeight: fontWeight.bold,
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.lg,
+    paddingBottom: spacing.md,
   },
-  complaintCard: {
-    backgroundColor: '#fff',
-    padding: 20,
-    borderRadius: 10,
-    marginBottom: 10,
+  content: {
+    flex: 1,
   },
-  complaintTitle: {
-    fontSize: 18,
-    fontWeight: 'bold',
-    marginBottom: 5,
+  listContent: {
+    flexGrow: 1,
+    paddingHorizontal: spacing.lg,
+    paddingBottom: spacing.xxl + spacing.xl,
+  },
+  card: {
+    backgroundColor: colors.surface,
+    borderRadius: radius.md,
+    padding: spacing.lg,
+    marginBottom: spacing.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  cardHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: spacing.sm,
+  },
+  cardType: {
+    color: colors.textPrimary,
+    fontSize: fontSize.md,
+    fontWeight: fontWeight.bold,
+    flex: 1,
+    marginRight: spacing.sm,
+  },
+  cardDescription: {
+    color: colors.textPrimary,
+    fontSize: fontSize.md,
+    marginBottom: spacing.xs,
+  },
+  toggleButton: {
+    minHeight: touchTarget,
+    justifyContent: 'center',
+    alignSelf: 'flex-start',
+    paddingHorizontal: spacing.xs,
   },
   toggleText: {
-    color: 'blue',
-    marginBottom: 5,
+    color: colors.primary,
+    fontSize: fontSize.sm,
+    fontWeight: fontWeight.medium,
+    textDecorationLine: 'underline',
+  },
+  cardMeta: {
+    color: colors.textSecondary,
+    fontSize: fontSize.sm,
+    marginTop: spacing.xs,
   },
   fab: {
     position: 'absolute',
-    right: 20,
-    bottom: 20,
-    backgroundColor: '#000',
+    right: spacing.xl,
+    bottom: spacing.xl,
     width: 60,
     height: 60,
-    borderRadius: 30,
+    minWidth: 56,
+    minHeight: 56,
+    borderRadius: radius.pill,
+    backgroundColor: colors.primary,
     alignItems: 'center',
     justifyContent: 'center',
+    elevation: 4,
   },
   fabText: {
-    color: '#fff',
-    fontSize: 30,
+    color: colors.onPrimary,
+    fontSize: fontSize.xl,
+    fontWeight: fontWeight.bold,
   },
 });
 
