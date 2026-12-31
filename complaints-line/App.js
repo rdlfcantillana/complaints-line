@@ -1,65 +1,32 @@
-import React, { useEffect, useContext, useState } from 'react';
+import React from 'react';
 import { NavigationContainer } from '@react-navigation/native';
 import { createStackNavigator } from '@react-navigation/stack';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 import MainScreen from './src/screens/MainScreen';
 import LoginScreen from './src/screens/LoginScreen';
 import RegisterScreen from './src/screens/RegisterScreen';
 import HomeTabs from './src/screens/HomeTabs';
 import ForgotPasswordScreen from './src/screens/ForgotPasswordScreen';
-import { AuthProvider, AuthContext } from './src/context/AuthContext';
+import { LoadingState } from './src/components/ScreenState';
+import { AuthProvider, useAuth } from './src/context/AuthContext';
 
 const Stack = createStackNavigator();
 
 function AppNavigator() {
-  const { userToken, isLoading } = useContext(AuthContext);
-  const [initialRoute, setInitialRoute] = useState('Main');
-
-  const saveCurrentRoute = async (route) => {
-    try {
-      await AsyncStorage.setItem('currentRoute', route);
-    } catch (error) {
-      console.error('Error saving current route:', error);
-    }
-  };
-
-  const getCurrentRoute = async () => {
-    try {
-      const route = await AsyncStorage.getItem('currentRoute');
-      if (route) {
-        setInitialRoute(route);
-      }
-    } catch (error) {
-      console.error('Error getting current route:', error);
-    }
-  };
-
-  useEffect(() => {
-    getCurrentRoute();
-  }, []);
+  const { accessToken, isLoading } = useAuth();
 
   if (isLoading) {
-    return null; // Puedes agregar una pantalla de carga aquí
+    return <LoadingState message="Cargando sesión…" />;
   }
 
   return (
-    <Stack.Navigator initialRouteName={initialRoute}>
-      {userToken ? (
-        <>
-          <Stack.Screen
-            name="HomeTabs"
-            component={HomeTabs}
-            options={{ headerShown: false }}
-            listeners={({ navigation, route }) => ({
-              state: (e) => {
-                const currentRoute = route.state
-                  ? route.state.routes[route.state.index].name
-                  : route.name;
-                saveCurrentRoute(currentRoute);
-              },
-            })}
-          />
-        </>
+    <Stack.Navigator>
+      {accessToken ? (
+        <Stack.Screen
+          name="HomeTabs"
+          component={HomeTabs}
+          options={{ headerShown: false }}
+        />
       ) : (
         <>
           <Stack.Screen
@@ -67,9 +34,21 @@ function AppNavigator() {
             component={MainScreen}
             options={{ headerShown: false }}
           />
-          <Stack.Screen name="Login" component={LoginScreen} />
-          <Stack.Screen name="Register" component={RegisterScreen} />
-          <Stack.Screen name="ForgotPassword" component={ForgotPasswordScreen} />
+          <Stack.Screen
+            name="Login"
+            component={LoginScreen}
+            options={{ title: 'Inicio de sesión' }}
+          />
+          <Stack.Screen
+            name="Register"
+            component={RegisterScreen}
+            options={{ title: 'Crear cuenta' }}
+          />
+          <Stack.Screen
+            name="ForgotPassword"
+            component={ForgotPasswordScreen}
+            options={{ title: 'Recuperar contraseña' }}
+          />
         </>
       )}
     </Stack.Navigator>
@@ -78,10 +57,12 @@ function AppNavigator() {
 
 export default function App() {
   return (
-    <NavigationContainer>
+    <SafeAreaProvider>
       <AuthProvider>
-        <AppNavigator/>
+        <NavigationContainer>
+          <AppNavigator />
+        </NavigationContainer>
       </AuthProvider>
-    </NavigationContainer>
+    </SafeAreaProvider>
   );
 }
