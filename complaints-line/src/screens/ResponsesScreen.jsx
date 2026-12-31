@@ -1,83 +1,163 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, FlatList, TouchableOpacity } from 'react-native';
-import { getresponse } from '../api/ciudadanoApi';
+import {
+  FlatList,
+  RefreshControl,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from 'react-native';
 import { useIsFocused } from '@react-navigation/native';
+import { getMyResponses } from '../api/complaints';
+import Screen from '../components/Screen';
+import StatusBadge from '../components/StatusBadge';
+import {
+  EmptyState,
+  ErrorState,
+  LoadingState,
+} from '../components/ScreenState';
+import { formatDate, fullName } from '../lib/format';
+import theme, {
+  colors,
+  fontSize,
+  fontWeight,
+  radius,
+  spacing,
+  touchTarget,
+} from '../theme';
 
-const ResponsesScreen = ({ navigation }) => {
+const MAX_RESPONSE_LENGTH = 120;
+
+const ResponsesScreen = () => {
   const isFocused = useIsFocused();
-  const [responses, setResponses] = useState([]);
+  const [items, setItems] = useState([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [error, setError] = useState('');
 
-  const fetchResponses = async () => {
-    try {
-      const response = await getresponse();
-      console.log('Fetched responses:', response); // Verifica los datos obtenidos de la API
-      setResponses(response);
-    } catch (error) {
-      console.error(error);
+  const loadResponses = async ({ refresh = false } = {}) => {
+    if (refresh) {
+      setIsRefreshing(true);
+    } else {
+      setIsLoading(true);
     }
+    setError('');
 
-
-    
+    try {
+      const result = await getMyResponses();
+      setItems(Array.isArray(result && result.items) ? result.items : []);
+    } catch (loadError) {
+      setError(
+        loadError && loadError.message
+          ? loadError.message
+          : 'No pudimos cargar las respuestas.',
+      );
+    } finally {
+      if (refresh) {
+        setIsRefreshing(false);
+      } else {
+        setIsLoading(false);
+      }
+    }
   };
 
   useEffect(() => {
     if (isFocused) {
-      fetchResponses();
+      loadResponses();
     }
   }, [isFocused]);
 
-  const renderResponse = ({ item }) => (
-    <ResponseCard response={item} />
-  );
+  const handleRefresh = () => {
+    loadResponses({ refresh: true });
+  };
 
-  return (
-    <View style={styles.container}>
-      <Text style={styles.title}>Responses Dashboard</Text>
-      {responses.length === 0 ? (
-        <Text style={styles.noResponsesText}>No responses found.</Text>
-      ) : (
-        <FlatList
-          data={responses}
-          renderItem={renderResponse}
-          keyExtractor={(item) => item._id.toString()}
-        />
-      )}
-    </View>
-  );
-};
+  const renderResponse = ({ item }) => <ResponseCard item={item} />;
 
-const ResponseCard = ({ response }) => {
-  const [showFullDescription, setShowFullDescription] = useState(false);
-  const toggleDescription = () => setShowFullDescription(!showFullDescription);
-
-  const getStatusStyle = (status) => {
-    switch (status) {
-      case 'pendiente':
-        return { color: 'red' };
-      case 'en proceso':
-        return { color: 'blue' };
-      case 'realizado':
-        return { color: 'green' };
-      default:
-        return { color: 'black' };
+  const renderContent = () => {
+    if (isLoading && items.length === 0) {
+      return <LoadingState />;
     }
+
+    if (error) {
+      return (
+        <ErrorState
+          message="No pudimos cargar las respuestas."
+          onRetry={() => loadResponses()}
+        />
+      );
+    }
+
+    return (
+      <FlatList
+        data={items}
+        keyExtractor={(item) => item.id}
+        renderItem={renderResponse}
+        contentContainerStyle={styles.listContent}
+        refreshControl={
+          <RefreshControl
+            refreshing={isRefreshing}
+            onRefresh={handleRefresh}
+            colors={[theme.colors.primary]}
+            tintColor={colors.primary}
+          />
+        }
+        ListEmptyComponent={
+          <EmptyState
+            title="Aún no hay respuestas a tus quejas"
+            message="Cuando un agente responda, la verás aquí."
+          />
+        }
+      />
+    );
   };
 
   return (
-    <View style={styles.responseCard}>
-      <Text style={styles.responseTitle}>
-        {showFullDescription ? response.response : `${response.response.substring(0, 100)}...`}
+    <Screen>
+      <View style={styles.container}>
+        <Text style={styles.title}>Respuestas</Text>
+        <View style={styles.content}>{renderContent()}</View>
+      </View>
+    </Screen>
+  );
+};
+
+const ResponseCard = ({ item }) => {
+  const [showFullResponse, setShowFullResponse] = useState(false);
+  const responseText = typeof item?.response === 'string' ? item.response : '';
+  const isLongResponse = responseText.length > MAX_RESPONSE_LENGTH;
+  const visibleResponse =
+    showFullResponse || !isLongResponse
+      ? responseText
+      : `${responseText.slice(0, MAX_RESPONSE_LENGTH)}…`;
+  const typeName = item.complaint?.type?.name ?? 'Sin tipo';
+  const description = item.complaint?.description ?? 'Queja no disponible';
+  const agentName = item.createdBy ? fullName(item.createdBy) : 'Sin asignar';
+  const createdAt = formatDate(item.createdAt);
+
+  return (
+    <View style={styles.card}>
+      <View style={styles.cardHeader}>
+        <Text style={styles.cardType}>{typeName}</Text>
+        <StatusBadge status={item.complaint?.status} />
+      </View>
+      <Text style={styles.cardResponse}>
+        {visibleResponse || 'Sin respuesta'}
       </Text>
-      {response.response.length > 100 && (
-        <TouchableOpacity onPress={toggleDescription}>
-          <Text style={styles.toggleText}>{showFullDescription ? 'Ver menos' : 'Ver más'}</Text>
+      {isLongResponse ? (
+        <TouchableOpacity
+          style={styles.toggleButton}
+          onPress={() => setShowFullResponse((value) => !value)}
+          accessibilityRole="button"
+          accessibilityLabel={showFullResponse ? 'Ver menos' : 'Ver más'}
+        >
+          <Text style={styles.toggleText}>
+            {showFullResponse ? 'Ver menos' : 'Ver más'}
+          </Text>
         </TouchableOpacity>
-      )}
-      <Text>Complaint: {response.complaint_id ? response.complaint_id.description : 'No description'}</Text>
-      <Text>Type: {response.complaint_id ? response.complaint_id.type_id.name : 'No type'}</Text>
-      <Text>Created By: {response.createdBy ? `${response.createdBy.name} ${response.createdBy.lastname}` : 'Unknown'}</Text>
-      <Text style={getStatusStyle(response.complaint_id ? response.complaint_id.status_id.name : 'No status')}>Status: {response.complaint_id ? response.complaint_id.status_id.name : 'No status'}</Text>
-      
+      ) : null}
+      <Text style={styles.cardMeta}>{description}</Text>
+      <Text style={styles.cardMeta}>Agente: {agentName}</Text>
+      {createdAt ? <Text style={styles.cardMeta}>{createdAt}</Text> : null}
     </View>
   );
 };
@@ -85,34 +165,65 @@ const ResponseCard = ({ response }) => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    padding: 20,
-    backgroundColor: '#f5f5f5',
   },
   title: {
-    fontSize: 24,
-    fontWeight: 'bold',
-    marginBottom: 20,
+    color: colors.textPrimary,
+    fontSize: fontSize.xl,
+    fontWeight: fontWeight.bold,
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.lg,
+    paddingBottom: spacing.md,
   },
-  noResponsesText: {
-    fontSize: 18,
-    color: 'gray',
-    textAlign: 'center',
-    marginTop: 20,
+  content: {
+    flex: 1,
   },
-  responseCard: {
-    backgroundColor: '#fff',
-    padding: 20,
-    borderRadius: 10,
-    marginBottom: 10,
+  listContent: {
+    flexGrow: 1,
+    paddingHorizontal: spacing.lg,
+    paddingBottom: spacing.xxl,
   },
-  responseTitle: {
-    fontSize: 18,
-    fontWeight: 'bold',
-    marginBottom: 5,
+  card: {
+    backgroundColor: colors.surface,
+    borderRadius: radius.md,
+    padding: spacing.lg,
+    marginBottom: spacing.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  cardHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: spacing.sm,
+  },
+  cardType: {
+    color: colors.textPrimary,
+    fontSize: fontSize.md,
+    fontWeight: fontWeight.bold,
+    flex: 1,
+    marginRight: spacing.sm,
+  },
+  cardResponse: {
+    color: colors.textPrimary,
+    fontSize: fontSize.md,
+    marginBottom: spacing.xs,
+  },
+  toggleButton: {
+    minHeight: touchTarget,
+    justifyContent: 'center',
+    alignSelf: 'flex-start',
+    paddingHorizontal: spacing.xs,
   },
   toggleText: {
-    color: 'blue',
-    marginBottom: 5,
+    color: colors.primary,
+    fontSize: fontSize.sm,
+    fontWeight: fontWeight.medium,
+    textDecorationLine: 'underline',
+  },
+  cardMeta: {
+    color: colors.textSecondary,
+    fontSize: fontSize.sm,
+    marginTop: spacing.xs,
   },
 });
 
