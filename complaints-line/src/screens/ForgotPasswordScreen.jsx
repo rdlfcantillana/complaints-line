@@ -1,53 +1,111 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import { Text, StyleSheet } from 'react-native';
+import Screen from '../components/Screen';
 import Input from '../components/Input';
 import Button from '../components/Button';
-import { sendResetPasswordEmail } from '../api/auth';
+import ErrorText from '../components/ErrorText';
+import { forgotPassword } from '../api/auth';
+import { validateForgotPasswordForm, hasErrors } from '../lib/validation';
+import { colors, fontSize, fontWeight, spacing } from '../theme';
 
 const ForgotPasswordScreen = ({ navigation }) => {
   const [email, setEmail] = useState('');
-  const [message, setMessage] = useState('');
+  const [errors, setErrors] = useState({});
+  const [submitError, setSubmitError] = useState('');
+  const [successMessage, setSuccessMessage] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
-  
-const handleSendResetEmail = async () => {
+  const handleSendCode = async () => {
+    setSubmitError('');
+    setSuccessMessage('');
+    const nextErrors = validateForgotPasswordForm({ email });
+    if (hasErrors(nextErrors)) {
+      setErrors(nextErrors);
+      return;
+    }
+
+    setErrors({});
+    setIsSubmitting(true);
     try {
-      await sendResetPasswordEmail(email);
-      setMessage('Password reset email sent');
-    } catch (err) {
-      setMessage('Error sending reset email');
+      await forgotPassword(email.trim());
+      setSuccessMessage('Si el correo está registrado, recibirás un código de recuperación.');
+    } catch (error) {
+      setSubmitError(
+        error && error.message
+          ? error.message
+          : 'No pudimos enviar el código. Intenta de nuevo.',
+      );
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
   return (
-    <View style={styles.container}>
-      <Text style={styles.title}>Forgot Password</Text>
-      <Text style={styles.subtitle}>Enter your email to receive a password reset link.</Text>
-      <Input placeholder="Enter your email" value={email} onChangeText={setEmail} />
-      <Button title="Send Reset Email" onPress={handleSendResetEmail} />
-      {message ? <Text style={styles.message}>{message}</Text> : null}
-    </View>
+    <Screen scroll>
+      <Text style={styles.title}>Recuperar contraseña</Text>
+      <Text style={styles.subtitle}>
+        Te enviaremos un código de recuperación a tu correo electrónico.
+      </Text>
+
+      <Input
+        label="Correo electrónico"
+        value={email}
+        onChangeText={setEmail}
+        keyboardType="email-address"
+        autoCapitalize="none"
+        textContentType="emailAddress"
+        accessibilityLabel="Correo electrónico"
+        error={errors.email}
+      />
+
+      {submitError ? <ErrorText message={submitError} style={styles.spacing} /> : null}
+      {successMessage ? (
+        <Text style={styles.success} accessibilityLiveRegion="polite">
+          {successMessage}
+        </Text>
+      ) : null}
+
+      <Button
+        title="Enviar código"
+        accessibilityLabel="Enviar código"
+        onPress={handleSendCode}
+        loading={isSubmitting}
+        disabled={isSubmitting}
+        style={styles.sendButton}
+      />
+      <Button
+        title="Volver a iniciar sesión"
+        accessibilityLabel="Volver a iniciar sesión"
+        variant="secondary"
+        onPress={() => navigation.navigate('Login')}
+      />
+    </Screen>
   );
 };
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    padding: 20,
-    backgroundColor: '#f5f5f5',
-  },
   title: {
-    fontSize: 24,
-    fontWeight: 'bold',
-    marginBottom: 20,
+    color: colors.textPrimary,
+    fontSize: fontSize.xl,
+    fontWeight: fontWeight.bold,
+    marginBottom: spacing.sm,
   },
   subtitle: {
-    fontSize: 16,
-    color: '#888',
-    marginBottom: 30,
+    color: colors.textSecondary,
+    fontSize: fontSize.md,
+    marginBottom: spacing.xl,
   },
-  message: {
-    marginTop: 20,
-    color: 'green',
+  spacing: {
+    marginBottom: spacing.md,
+  },
+  success: {
+    color: colors.success,
+    fontSize: fontSize.sm,
+    fontWeight: fontWeight.regular,
+    marginBottom: spacing.md,
+  },
+  sendButton: {
+    marginBottom: spacing.md,
   },
 });
 

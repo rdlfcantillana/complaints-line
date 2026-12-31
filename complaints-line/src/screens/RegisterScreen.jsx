@@ -1,65 +1,154 @@
-// src/screens/RegisterScreen.js
 import React, { useState } from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import { Alert, Text, StyleSheet } from 'react-native';
+import Screen from '../components/Screen';
 import Input from '../components/Input';
 import Button from '../components/Button';
-import { registerUser } from '../api/auth';
+import ErrorText from '../components/ErrorText';
+import { register } from '../api/auth';
+import { toFieldErrors } from '../lib/apiError';
+import { validateRegisterForm, hasErrors } from '../lib/validation';
+import { colors, fontSize, fontWeight, spacing } from '../theme';
 
 const RegisterScreen = ({ navigation }) => {
   const [name, setName] = useState('');
   const [lastname, setLastname] = useState('');
-  const [email, setEmail] = useState('');
   const [ci, setCi] = useState('');
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [errors, setErrors] = useState({});
+  const [submitError, setSubmitError] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const handleRegister = async () => {
+    setSubmitError('');
+    const nextErrors = validateRegisterForm({
+      name,
+      lastname,
+      ci,
+      email,
+      password,
+      confirmPassword,
+    });
+    if (hasErrors(nextErrors)) {
+      setErrors(nextErrors);
+      return;
+    }
+
+    setErrors({});
+    setIsSubmitting(true);
     try {
-      const userData = {
-        name,
-        lastname,
-        email,
-        ci,
+      await register({
+        name: name.trim(),
+        lastname: lastname.trim(),
+        ci: ci.trim(),
+        email: email.trim(),
         password,
-      };
-      const response = await registerUser(userData);
-      alert(response.message);
+      });
+      Alert.alert('Cuenta creada', 'Ya puedes iniciar sesión con tu cuenta.');
       navigation.navigate('Login');
     } catch (error) {
-      alert(error.message);
+      const fieldErrors = toFieldErrors(error && error.fields);
+      if (hasErrors(fieldErrors)) {
+        setErrors(fieldErrors);
+      }
+      setSubmitError(
+        error && error.message
+          ? error.message
+          : 'No pudimos crear tu cuenta. Intenta de nuevo.',
+      );
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
   return (
-    <View style={styles.container}>
-      <Text style={styles.title}>Register</Text>
-      <Text style={styles.subtitle}>Enter your details to create an account.</Text>
+    <Screen scroll>
+      <Text style={styles.title}>Crear cuenta</Text>
+      <Text style={styles.subtitle}>
+        Completa tus datos para registrarte en la Línea de Quejas.
+      </Text>
 
-      <Input placeholder="Enter your name" value={name} onChangeText={setName} />
-      <Input placeholder="Enter your lastname" value={lastname} onChangeText={setLastname} />
-      <Input placeholder="Enter your email" value={email} onChangeText={setEmail} />
-      <Input placeholder="Enter your CI number" value={ci} onChangeText={setCi} />
-      <Input placeholder="Enter your password" value={password} onChangeText={setPassword} secureTextEntry />
+      <Input
+        label="Nombre"
+        value={name}
+        onChangeText={setName}
+        textContentType="givenName"
+        accessibilityLabel="Nombre"
+        error={errors.name}
+      />
+      <Input
+        label="Apellido"
+        value={lastname}
+        onChangeText={setLastname}
+        textContentType="familyName"
+        accessibilityLabel="Apellido"
+        error={errors.lastname}
+      />
+      <Input
+        label="Cédula"
+        value={ci}
+        onChangeText={setCi}
+        keyboardType="number-pad"
+        maxLength={10}
+        accessibilityLabel="Cédula"
+        error={errors.ci}
+      />
+      <Input
+        label="Correo electrónico"
+        value={email}
+        onChangeText={setEmail}
+        keyboardType="email-address"
+        autoCapitalize="none"
+        textContentType="emailAddress"
+        accessibilityLabel="Correo electrónico"
+        error={errors.email}
+      />
+      <Input
+        label="Contraseña"
+        value={password}
+        onChangeText={setPassword}
+        secureTextEntry
+        accessibilityLabel="Contraseña"
+        helper="Mínimo 8 caracteres, con mayúscula, minúscula, número y símbolo."
+        error={errors.password}
+      />
+      <Input
+        label="Confirmar contraseña"
+        value={confirmPassword}
+        onChangeText={setConfirmPassword}
+        secureTextEntry
+        accessibilityLabel="Confirmar contraseña"
+        error={errors.confirmPassword}
+      />
 
-      <Button title="Register" onPress={handleRegister} />
-    </View>
+      {submitError ? <ErrorText message={submitError} style={styles.error} /> : null}
+
+      <Button
+        title="Registrarme"
+        accessibilityLabel="Registrarme"
+        onPress={handleRegister}
+        loading={isSubmitting}
+        disabled={isSubmitting}
+      />
+    </Screen>
   );
 };
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    padding: 20,
-    backgroundColor: '#f5f5f5',
-  },
   title: {
-    fontSize: 24,
-    fontWeight: 'bold',
-    marginBottom: 20,
+    color: colors.textPrimary,
+    fontSize: fontSize.xl,
+    fontWeight: fontWeight.bold,
+    marginBottom: spacing.sm,
   },
   subtitle: {
-    fontSize: 16,
-    color: '#888',
-    marginBottom: 30,
+    color: colors.textSecondary,
+    fontSize: fontSize.md,
+    marginBottom: spacing.xl,
+  },
+  error: {
+    marginBottom: spacing.md,
   },
 });
 

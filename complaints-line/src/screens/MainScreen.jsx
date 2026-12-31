@@ -1,64 +1,68 @@
 import React from 'react';
-import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
-
+import { View, Text, StyleSheet } from 'react-native';
+import Screen from '../components/Screen';
+import Button from '../components/Button';
+import { colors, fontSize, fontWeight, spacing } from '../theme';
 
 const MainScreen = ({ navigation }) => {
   return (
-    <View style={styles.container}>
-      <Text style={styles.title}>Complaint Line</Text>
-      <Text style={styles.subtitle}>
-        Have your voice heard and get the resolution you deserve.
-      </Text>
-      <TouchableOpacity style={styles.button} onPress={() => navigation.navigate('Login')}>
-        <Text style={styles.buttonText}>Login</Text>
-      </TouchableOpacity>
-      <TouchableOpacity style={[styles.button, styles.registerButton]} onPress={() => navigation.navigate('Register')}>
-        <Text style={[styles.buttonText, styles.registerButtonText]}>Register</Text>
-      </TouchableOpacity>
-    </View>
+    <Screen style={styles.screen}>
+      <View style={styles.content}>
+        <View style={styles.brand}>
+          <Text style={styles.title}>Línea de Quejas</Text>
+          <Text style={styles.subtitle}>
+            Reporta y da seguimiento a las quejas de tu comunidad.
+          </Text>
+        </View>
+        <View style={styles.actions}>
+          <Button
+            title="Iniciar sesión"
+            accessibilityLabel="Iniciar sesión"
+            onPress={() => navigation.navigate('Login')}
+            style={styles.button}
+          />
+          <Button
+            title="Registrarme"
+            accessibilityLabel="Registrarme"
+            variant="secondary"
+            onPress={() => navigation.navigate('Register')}
+            style={styles.button}
+          />
+        </View>
+      </View>
+    </Screen>
   );
 };
 
 const styles = StyleSheet.create({
-  container: {
+  screen: {
+    flex: 1,
+  },
+  content: {
     flex: 1,
     justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: '#f5f5f5',
-    padding: 20,
+  },
+  brand: {
+    marginBottom: spacing.xl,
   },
   title: {
-    fontSize: 24,
-    fontWeight: 'bold',
-    marginBottom: 10,
+    color: colors.textPrimary,
+    fontSize: fontSize.xl,
+    fontWeight: fontWeight.bold,
+    textAlign: 'center',
+    marginBottom: spacing.sm,
   },
   subtitle: {
-    fontSize: 16,
-    color: '#888',
+    color: colors.textSecondary,
+    fontSize: fontSize.md,
+    fontWeight: fontWeight.regular,
     textAlign: 'center',
-    marginBottom: 30,
+  },
+  actions: {
+    marginTop: spacing.lg,
   },
   button: {
-    backgroundColor: '#000',
-    paddingVertical: 15,
-    paddingHorizontal: 30,
-    borderRadius: 5,
-    marginBottom: 10,
-    width: '100%',
-    alignItems: 'center',
-  },
-  buttonText: {
-    color: '#fff',
-    fontSize: 16,
-    fontWeight: 'bold',
-  },
-  registerButton: {
-    backgroundColor: '#fff',
-    borderWidth: 1,
-    borderColor: '#000',
-  },
-  registerButtonText: {
-    color: '#000',
+    marginBottom: spacing.md,
   },
 });
 
