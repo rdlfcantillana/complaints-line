@@ -39,17 +39,6 @@ function HomeTabs() {
         }}
       />
       <Tab.Screen
-        name="Profile"
-        component={ProfileScreen}
-        options={{
-          tabBarLabel: 'Perfil',
-          tabBarIcon: ({ color, size }) => (
-            <Icon name="person" color={color} size={size} />
-          ),
-          headerShown: false,
-        }}
-      />
-      <Tab.Screen
         name="Notifications"
         component={NotificationsScreen}
         options={{
@@ -60,6 +49,17 @@ function HomeTabs() {
           tabBarBadge: unreadCount > 0 ? unreadCount : undefined,
           tabBarAccessibilityLabel:
             unreadCount > 0 ? `Avisos, ${unreadCount} sin leer` : 'Avisos',
+          headerShown: false,
+        }}
+      />
+      <Tab.Screen
+        name="Profile"
+        component={ProfileScreen}
+        options={{
+          tabBarLabel: 'Perfil',
+          tabBarIcon: ({ color, size }) => (
+            <Icon name="person" color={color} size={size} />
+          ),
           headerShown: false,
         }}
       />
