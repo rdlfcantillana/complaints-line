@@ -29,6 +29,7 @@ import {
   LoadingState,
 } from '../components/ScreenState';
 import { formatCoordinates, formatDate } from '../lib/format';
+import { cancelReasonLabel } from '../lib/status';
 import theme, {
   colors,
   fontSize,
@@ -229,7 +230,12 @@ const ComplaintCard = ({ complaint, onChanged }) => {
     complaint && typeof complaint.ratingComment === 'string'
       ? complaint.ratingComment.trim()
       : '';
-  const isResolved = status === 'REALIZADO';
+  const isCancelled = status === 'ANULADA';
+  const isResolved = status === 'REALIZADO' && !isCancelled;
+  const cancelNote =
+    complaint && typeof complaint.cancelNote === 'string'
+      ? complaint.cancelNote.trim()
+      : '';
 
   const loadMessages = async ({ silent = false } = {}) => {
     if (!complaintId) return;
@@ -331,6 +337,20 @@ const ComplaintCard = ({ complaint, onChanged }) => {
 
       {isExpanded ? (
         <View style={styles.detailArea}>
+          {isCancelled ? (
+            <View style={styles.cancelledBlock}>
+              <StatusBadge status={status} />
+              <Text style={styles.cancelledReason}>
+                {`Motivo: ${cancelReasonLabel(
+                  complaint ? complaint.cancelReason : null,
+                )}`}
+              </Text>
+              {cancelNote ? (
+                <Text style={styles.cancelledNote}>{cancelNote}</Text>
+              ) : null}
+            </View>
+          ) : null}
+
           {isResolved ? (
             <View style={styles.resolvedBlock}>
               {rating == null ? (
@@ -361,13 +381,15 @@ const ComplaintCard = ({ complaint, onChanged }) => {
             </View>
           ) : null}
 
-          <Button
-            title="Comentar"
-            variant="secondary"
-            onPress={() => setIsCommentModalVisible(true)}
-            accessibilityLabel="Comentar"
-            style={styles.actionButton}
-          />
+          {!isCancelled ? (
+            <Button
+              title="Comentar"
+              variant="secondary"
+              onPress={() => setIsCommentModalVisible(true)}
+              accessibilityLabel="Comentar"
+              style={styles.actionButton}
+            />
+          ) : null}
 
           {actionError ? (
             <ErrorText message={actionError} style={styles.actionFeedback} />
@@ -509,6 +531,19 @@ const styles = StyleSheet.create({
   resolvedBlock: {
     gap: spacing.sm,
     marginBottom: spacing.sm,
+  },
+  cancelledBlock: {
+    gap: spacing.xs,
+    marginBottom: spacing.sm,
+  },
+  cancelledReason: {
+    color: colors.textPrimary,
+    fontSize: fontSize.md,
+    fontWeight: fontWeight.medium,
+  },
+  cancelledNote: {
+    color: colors.textSecondary,
+    fontSize: fontSize.sm,
   },
   actionButton: {
     marginBottom: spacing.sm,

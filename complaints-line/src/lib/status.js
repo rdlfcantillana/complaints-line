@@ -4,7 +4,21 @@ const STATUS_LABELS = {
   PENDIENTE: 'Pendiente',
   EN_PROCESO: 'En proceso',
   REALIZADO: 'Realizado',
+  ANULADA: 'Anulada',
 };
+
+const CANCEL_REASON_LABELS = {
+  DUPLICADA: 'Duplicada',
+  NO_PROCEDE: 'No procede',
+  FUERA_DE_ALCANCE: 'Fuera de alcance',
+  RETIRADA_POR_CIUDADANO: 'Retirada por el ciudadano',
+  OTRO: 'Otro',
+};
+
+export function cancelReasonLabel(reason) {
+  const key = String(reason ?? '').trim();
+  return CANCEL_REASON_LABELS[key] || CANCEL_REASON_LABELS.OTRO;
+}
 
 export function getStatusPresentation(status) {
   const label = String(status ?? '').trim();

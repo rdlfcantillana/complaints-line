@@ -1,6 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { getStatusPresentation } from '../src/lib/status.js';
+import {
+  cancelReasonLabel,
+  getStatusPresentation,
+} from '../src/lib/status.js';
+import { colors } from '../src/theme.js';
 
 test('PENDIENTE se presenta como Pendiente', () => {
   const result = getStatusPresentation('PENDIENTE');
@@ -21,6 +25,30 @@ test('REALIZADO se presenta como Realizado', () => {
   assert.equal(result.label, 'Realizado');
   assert.ok(result.color);
   assert.ok(result.backgroundColor);
+});
+
+test('ANULADA se presenta como Anulada con tono neutro', () => {
+  const result = getStatusPresentation('ANULADA');
+  assert.equal(result.label, 'Anulada');
+  assert.equal(result.color, colors.textSecondary);
+  assert.equal(result.backgroundColor, colors.disabled);
+});
+
+test('cancelReasonLabel traduce los 5 motivos', () => {
+  assert.equal(cancelReasonLabel('DUPLICADA'), 'Duplicada');
+  assert.equal(cancelReasonLabel('NO_PROCEDE'), 'No procede');
+  assert.equal(cancelReasonLabel('FUERA_DE_ALCANCE'), 'Fuera de alcance');
+  assert.equal(
+    cancelReasonLabel('RETIRADA_POR_CIUDADANO'),
+    'Retirada por el ciudadano',
+  );
+  assert.equal(cancelReasonLabel('OTRO'), 'Otro');
+});
+
+test('cancelReasonLabel cae a Otro con motivo desconocido o nulo', () => {
+  assert.equal(cancelReasonLabel('DESCONOCIDO'), 'Otro');
+  assert.equal(cancelReasonLabel(null), 'Otro');
+  assert.equal(cancelReasonLabel(undefined), 'Otro');
 });
 
 test('null se presenta como Sin estado', () => {

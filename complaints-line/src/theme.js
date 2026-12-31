@@ -1,4 +1,4 @@
-export const colors = {
+const palette = {
   background: '#F7F8FA',
   surface: '#FFFFFF',
   primary: '#1D4ED8',
@@ -15,10 +15,18 @@ export const colors = {
   successBg: '#DCFCE7',
   disabled: '#E5E7EB',
   overlay: 'rgba(17, 24, 39, 0.5)',
+};
+
+export const colors = {
+  ...palette,
   status: {
     PENDIENTE: { color: '#92400E', backgroundColor: '#FEF3C7' },
     EN_PROCESO: { color: '#1D4ED8', backgroundColor: '#DBEAFE' },
     REALIZADO: { color: '#166534', backgroundColor: '#DCFCE7' },
+    ANULADA: {
+      color: palette.textSecondary,
+      backgroundColor: palette.disabled,
+    },
   },
 };
 
