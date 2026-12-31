@@ -9,6 +9,7 @@ import {
 } from 'react-native';
 import { useIsFocused } from '@react-navigation/native';
 import { getMyComplaints } from '../api/complaints';
+import { subscribeRealtime } from '../api/realtime';
 import ComplaintFormModal from '../components/ComplaintFormModal';
 import Screen from '../components/Screen';
 import StatusBadge from '../components/StatusBadge';
@@ -37,27 +38,30 @@ const HomeScreen = () => {
   const [error, setError] = useState('');
   const [isModalVisible, setIsModalVisible] = useState(false);
 
-  const loadComplaints = async ({ refresh = false } = {}) => {
+  const loadComplaints = async ({ refresh = false, silent = false } = {}) => {
     if (refresh) {
       setIsRefreshing(true);
-    } else {
+    } else if (!silent) {
       setIsLoading(true);
     }
-    setError('');
+    if (!silent) setError('');
 
     try {
       const result = await getMyComplaints();
       setItems(Array.isArray(result && result.items) ? result.items : []);
+      if (silent) setError('');
     } catch (loadError) {
-      setError(
-        loadError && loadError.message
-          ? loadError.message
-          : 'No pudimos cargar tus quejas.',
-      );
+      if (!silent) {
+        setError(
+          loadError && loadError.message
+            ? loadError.message
+            : 'No pudimos cargar tus quejas.',
+        );
+      }
     } finally {
       if (refresh) {
         setIsRefreshing(false);
-      } else {
+      } else if (!silent) {
         setIsLoading(false);
       }
     }
@@ -67,6 +71,17 @@ const HomeScreen = () => {
     if (isFocused) {
       loadComplaints();
     }
+  }, [isFocused]);
+
+  useEffect(() => {
+    if (!isFocused) return undefined;
+    const reload = () => loadComplaints({ silent: true });
+    const unsubscribeCreated = subscribeRealtime('complaint.created', reload);
+    const unsubscribeUpdated = subscribeRealtime('complaint.updated', reload);
+    return () => {
+      unsubscribeCreated();
+      unsubscribeUpdated();
+    };
   }, [isFocused]);
 
   const handleRefresh = () => {

@@ -2,6 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useRef, useSt
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { login as apiLogin, logout as apiLogout, refresh as apiRefresh } from '../api/auth';
 import { configureAuth } from '../api/client';
+import { connectRealtime, disconnectRealtime } from '../api/realtime';
 import { ApiError } from '../lib/apiError';
 
 const QL_REFRESH_KEY = 'ql_refresh_token';
@@ -50,6 +51,7 @@ export const AuthProvider = ({ children }) => {
       accessTokenRef.current = null;
       refreshTokenRef.current = null;
       userRef.current = null;
+      disconnectRealtime();
       if (mountedRef.current) {
         setAccessToken(null);
         setUser(null);
@@ -72,7 +74,10 @@ export const AuthProvider = ({ children }) => {
       refreshToken: nextRefreshToken,
       user: nextUser,
     } = {}) => {
-      if (nextAccessToken) setAccessTokenSafe(nextAccessToken);
+      if (nextAccessToken) {
+        setAccessTokenSafe(nextAccessToken);
+        connectRealtime(nextAccessToken);
+      }
       if (nextRefreshToken) refreshTokenRef.current = nextRefreshToken;
 
       let resolvedUser = nextUser;
@@ -195,6 +200,7 @@ export const AuthProvider = ({ children }) => {
 
       refreshTokenRef.current = loggedRefreshToken || null;
       setAccessTokenSafe(data.accessToken);
+      connectRealtime(data.accessToken);
       setUserSafe(loggedUser);
 
       const entries = [[QL_USER_KEY, serializeUser(loggedUser)]];

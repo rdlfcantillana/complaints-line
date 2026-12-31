@@ -9,6 +9,7 @@ import {
 } from 'react-native';
 import { useIsFocused } from '@react-navigation/native';
 import { getMyResponses } from '../api/complaints';
+import { subscribeRealtime } from '../api/realtime';
 import Screen from '../components/Screen';
 import StatusBadge from '../components/StatusBadge';
 import {
@@ -35,27 +36,30 @@ const ResponsesScreen = () => {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [error, setError] = useState('');
 
-  const loadResponses = async ({ refresh = false } = {}) => {
+  const loadResponses = async ({ refresh = false, silent = false } = {}) => {
     if (refresh) {
       setIsRefreshing(true);
-    } else {
+    } else if (!silent) {
       setIsLoading(true);
     }
-    setError('');
+    if (!silent) setError('');
 
     try {
       const result = await getMyResponses();
       setItems(Array.isArray(result && result.items) ? result.items : []);
+      if (silent) setError('');
     } catch (loadError) {
-      setError(
-        loadError && loadError.message
-          ? loadError.message
-          : 'No pudimos cargar las respuestas.',
-      );
+      if (!silent) {
+        setError(
+          loadError && loadError.message
+            ? loadError.message
+            : 'No pudimos cargar las respuestas.',
+        );
+      }
     } finally {
       if (refresh) {
         setIsRefreshing(false);
-      } else {
+      } else if (!silent) {
         setIsLoading(false);
       }
     }
@@ -65,6 +69,20 @@ const ResponsesScreen = () => {
     if (isFocused) {
       loadResponses();
     }
+  }, [isFocused]);
+
+  useEffect(() => {
+    if (!isFocused) return undefined;
+    const reload = () => loadResponses({ silent: true });
+    const unsubscribeResponse = subscribeRealtime(
+      'complaint.response.created',
+      reload,
+    );
+    const unsubscribeUpdated = subscribeRealtime('complaint.updated', reload);
+    return () => {
+      unsubscribeResponse();
+      unsubscribeUpdated();
+    };
   }, [isFocused]);
 
   const handleRefresh = () => {
